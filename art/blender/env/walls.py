@@ -132,7 +132,11 @@ def _faces(kit):
         def slit(m, r):
             box(m, (0, -0.5, 0.95), (0.08, 0.04, 0.4), "common.black")
             box(m, (0, -0.52, 0.72), (0.3, 0.06, 0.06), S("frost", "wall_light"))
-        return {"icicles": icicles, "banner": banner, "slit": slit}
+        def torch(m, r):  # warm torchlight against the cold stone (colour script accent)
+            box(m, (0, -0.52, 1.05), (0.06, 0.06, 0.3), "common.metal_dark")
+            m.loft([(1.2, 0.06, 0.06), (1.26, 0.075, 0.075)], sides=6, sw="common.metal_dark", mat=T(0, -0.51, 0))
+            m.loft([(1.26, 0.06, 0.06), (1.42, 0.0, 0.0)], sides=5, sw="common.glow_fire", mat=T(0, -0.51, 0))
+        return {"icicles": icicles, "banner": banner, "slit": slit, "torch": torch, "torch2": torch}
     if kit == "ember":
         def vent(m, r):
             box(m, (0.2, -0.5, 1.05), (0.16, 0.04, 0.16), S("ember", "dark"))
@@ -159,7 +163,16 @@ def _faces(kit):
         def roots(m, r):
             for x in (-0.25, 0.2):
                 box(m, (x, -0.53, 0.3), (0.12, 0.06, 0.6), S("mire", "root"), taper=(0.5, 0.5))
-        return {"vines": vines, "slit": slit, "roots": roots}
+        def lantern(m, r):  # yellow lantern light in the murk
+            box(m, (0, -0.54, 1.45), (0.04, 0.1, 0.04), "common.metal_dark")
+            box(m, (0, -0.55, 1.3), (0.12, 0.08, 0.16), S("mire", "lantern"))
+            box(m, (0, -0.545, 1.4), (0.14, 0.09, 0.04), "common.metal_dark")
+
+        def flowers(m, r):  # violet swamp flowers climbing the stone
+            for x in (-0.25, 0.1, 0.3):
+                box(m, (x, -0.51, 0.5), (0.1, 0.03, 0.7), S("mire", "foliage"))
+                box(m, (x, -0.52, 0.86), (0.08, 0.04, 0.08), S("mire", "flower_a"))
+        return {"vines": vines, "slit": slit, "roots": roots, "lantern": lantern, "flowers": flowers}
 
     def slit(m, r):
         box(m, (0, -0.5, 1.0), (0.08, 0.04, 0.38), "common.black")
@@ -171,7 +184,13 @@ def _faces(kit):
 
     def plaque(m, r):
         box(m, (0, -0.52, 1.0), (0.3, 0.05, 0.34), S("castle", "metal"), taper=(1.0, 0.8))
-    return {"slit": slit, "banner": banner, "plaque": plaque}
+    def flowerbox(m, r):  # flower boxes under the castle windows (red, yellow, violet)
+        box(m, (0, -0.49, 1.25), (0.3, 0.02, 0.38), S("castle", "window"))
+        box(m, (0, -0.545, 1.0), (0.46, 0.09, 0.1), S("castle", "wood"))
+        for i in range(5):
+            box(m, (-0.18 + i * 0.09, -0.55, 1.09), (0.07, 0.07, 0.08),
+                S("castle", ("flower_red", "flower_yellow", "flower_purple")[i % 3]))
+    return {"slit": slit, "banner": banner, "plaque": plaque, "flowerbox": flowerbox}
 
 
 # ------------------------------------------------------------------ ramparts (2 x 1 slices)

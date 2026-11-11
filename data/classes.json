@@ -13,13 +13,13 @@
     },
     "battlemage": {
       "name": "Battlemage", "style": "magic", "primary": "best:staff", "secondary": ["best:scimitar"], "armour": "best:robe", "switches": [],
-      "spellbook": "elemental", "main_food": 14, "perks": ["extra_rations", "rebuke", "unbound"],
+      "spellbook": "elemental", "main_food": 12, "perks": ["extra_rations", "rebuke", "unbound"],
       "desc": "Freeze them, then switch to the scimitar."
     },
     "tribrid": {
       "name": "Tribrid", "style": "magic", "primary": "best:staff", "secondary": ["best:shortbow", "best:scimitar"], "armour": "best:robe",
       "switches": ["best:hide:body", "best:hide:legs", "best:plate:body", "best:plate:legs"],
-      "spellbook": "elemental", "main_food": 10, "perks": ["extra_rations", "rebuke", "unbound"],
+      "spellbook": "elemental", "main_food": 10, "perks": ["spell_satchel", "rebuke", "unbound"],
       "desc": "All three styles. Fewer supplies, more mind games."
     }
   },

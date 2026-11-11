@@ -1,7 +1,7 @@
 """Builds every generated model (or a subset) and exports .glb files into the Godot project.
 
 Run through tools/build_assets.py, or directly:
-  blender --background --factory-startup --python art/blender/build_all.py -- [--only id1,id2] [--list]
+  blender --background --factory-startup --python art/blender/build_all.py -- [--only id1,id2] [--category env] [--list]
 
 Each asset module exposes ASSETS = [{"id", "category", "build", "animations"?}]. Output goes to
 assets/models/<category>/<id>.glb. If art/manual/<id>.blend exists, that file is exported instead
@@ -90,6 +90,9 @@ def main():
         for a in assets:
             print("ASSET", a["category"], a["id"])
         return
+    cat = cli.opt("--category")
+    if cat:
+        assets = [a for a in assets if a["category"] in cat.split(",")]
     only = cli.opt("--only")
     if only:
         want = set(only.split(","))

@@ -8,8 +8,10 @@ from lib.mesh import T
 
 from .common import PLANE_YZ, Gear, prism, ring_band, side_x, spike
 
-SX = rig.SHOULDER_X
-HX = rig.HIP_X
+# Generators model around the LEGACY rest pose (rig.LEGACY); Gear.finish remaps and fits every part onto the
+# current body. (Using the current rig's joint x here put arm and leg pieces off their bones.)
+SX = rig._LSX
+HX = rig._LHX
 
 
 # ============================================================ PLATE (melee)
@@ -115,37 +117,42 @@ def plate_boots(v):
 
 
 def kiteshield(v):
+    """Strapped to the left forearm (socket_shield; enarmes across the forearm near the elbow and a grip strap by
+    the rim), face outward (+X). Its long axis runs across the forearm: with the forearm held across the body the
+    shield stands upright, point down, top edge about chin height. 0.85 x 0.54 (real kite/heater size)."""
     g = Gear(v)
-    m = g.part("socket_offhand")
+    m = g.part("socket_shield")
     base, dark, trim = g.s("base"), g.s("dark"), g.s("trim")
-    s = 1.12 if g.variant == "bulwark_plate" else 1.0
-    kite = [(-0.24 * s, 0.32 * s), (-0.25 * s, 0.06 * s), (0.0, -0.46 * s), (0.25 * s, 0.06 * s), (0.24 * s, 0.32 * s)]
-    # outline is (u = Y, v = Z), counter-clockwise seen from +X (the outside of the left arm)
-    kite_ccw = kite
-    mat = T(0.075, -0.02, 0.06) @ PLANE_YZ
-    prism(m, kite_ccw, 0.05, base, dark, dark, mat=mat)
-    inner = [(u * 0.55, z * 0.55 + 0.03) for u, z in kite_ccw]
-    prism(m, inner, 0.02, "team.base", mat=T(0.105, -0.02, 0.06) @ PLANE_YZ)  # team emblem
+    s = 1.1 if g.variant == "bulwark_plate" else 1.0
+    # outline (u = along the shield's long axis, point toward +u; v = across it), drawn in the YZ plane: u -> Y, v -> Z
+    kite = [(-0.35 * s, -0.26 * s), (-0.07 * s, -0.27 * s), (0.50 * s, 0.0), (-0.07 * s, 0.27 * s),
+            (-0.35 * s, 0.26 * s)]
+    prism(m, kite, 0.035, base, dark, dark, mat=T(0.034, 0.0, 0.0) @ PLANE_YZ)
+    inner = [(u * 0.55 + 0.02, w * 0.55) for u, w in kite]
+    prism(m, inner, 0.012, "team.base", mat=T(0.054, 0.0, 0.0) @ PLANE_YZ)  # team emblem
     if g.trims:
-        border = [(u * 1.08, z * 1.06) for u, z in kite_ccw]
-        prism(m, border, 0.03, trim, mat=T(0.06, -0.02, 0.06) @ PLANE_YZ)
+        border = [(u * 1.05, w * 1.06) for u, w in kite]
+        prism(m, border, 0.02, trim, mat=T(0.024, 0.0, 0.0) @ PLANE_YZ)
     if g.spikes:
-        spike(m, (0.12, -0.02, 0.09), (1, 0, 0), 0.12, 0.04, g.s("accent", trim))
-    m.box((0.035, 0.0, 0.0), (0.05, 0.05, 0.12), "grip")  # strap
+        spike(m, (0.06, -0.04, 0.0), (1, 0, 0), 0.10, 0.03, g.s("accent", trim))
+    m.box((0.012, -0.10, 0.0), (0.01, 0.03, 0.10), "grip")   # enarme across the forearm
     return g.finish("offhand")
 
 
 def defender(v):
+    """Off-hand parrying blade, left hand, handshake grip (canonical frame: point -Y, edge -Z)."""
     g = Gear(v)
     m = g.part("socket_offhand")
     base, dark, trim = g.s("base"), g.s("dark"), g.s("trim")
-    shape = [(0.12, 0.18), (-0.14, 0.16), (-0.18, -0.02), (-0.06, -0.20), (0.14, -0.12)]
-    prism(m, shape, 0.05, base, dark, dark, mat=T(0.075, -0.05, 0.05) @ PLANE_YZ)
-    spike(m, (0.075, -0.18, 0.05), (0, -1, 0.1), 0.16, 0.03, g.s("light"))
-    if g.trims:
-        prism(m, [(u * 1.12, z * 1.12) for u, z in shape], 0.03, trim, mat=T(0.06, -0.05, 0.05) @ PLANE_YZ)
+    m.cyl((0, 0.06, 0), (0, -0.05, 0), 0.0155, sw="grip", sides=6)
+    m.box((0, 0.075, 0), (0.034, 0.03, 0.034), trim if g.trims else dark)
+    m.box((0, -0.055, 0), (0.03, 0.03, 0.16), dark)                                   # cross
+    for s2 in (1, -1):
+        spike(m, (0, -0.06, s2 * 0.07), (0, -0.9, s2 * 0.3), 0.10, 0.012, base)        # catching tines
+    shape = [(-0.06, 0.03), (-0.06, -0.03), (-0.40, -0.012), (-0.46, 0.0), (-0.40, 0.012)]
+    prism(m, shape, 0.012, base, dark, dark, mat=PLANE_YZ)
     if g.spikes:
-        spike(m, (0.1, -0.05, 0.22), (0.2, 0, 1), 0.12, 0.03, g.s("accent", trim))
+        spike(m, (0, -0.06, 0.0), (0, -0.2, 1.0), 0.08, 0.02, g.s("accent", trim))
     return g.finish("offhand")
 
 

@@ -71,6 +71,14 @@ static func item(id: String) -> Texture2D:
 	var key := "item:" + id
 	if _cache.has(key):
 		return _cache[key]
+	# Model-rendered icons (docs/ASSETS.md A6) win when they exist; otherwise draw one.
+	var rendered := "res://assets/icons/%s.png" % id
+	var abs_path := ProjectSettings.globalize_path(rendered)
+	if FileAccess.file_exists(abs_path):
+		var ri := Image.load_from_file(abs_path)
+		if ri != null and not ri.is_empty():
+			_cache[key] = ImageTexture.create_from_image(ri)
+			return _cache[key]
 	var it := DB.item(id)
 	var img := _img()
 	var col := Color.html(str(it.get("color", "#888888")))

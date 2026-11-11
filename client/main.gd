@@ -13,10 +13,12 @@ var net: NetSession
 func _ready() -> void:
 	DB.ensure_loaded()
 	profile = Profile.load_or_create()
-	UITheme.colorblind = bool(profile.setting("colorblind"))
+	UiSettings.apply(profile, get_window())
+	get_window().size_changed.connect(func(): UiSettings.update_scale(get_window()))
 	sfx = Sfx.new()
 	add_child(sfx)
 	sfx.volume = float(profile.setting("volume"))
+	UITheme.sfx = sfx
 	net = NetSession.new()
 	net.name = "Net"
 	add_child(net)
@@ -183,7 +185,8 @@ func _apply(summary: Dictionary) -> Dictionary:
 	var total := {"melee": int(x.get("melee", 0)), "ranged": int(x.get("ranged", 0)), "magic": int(x.get("magic", 0))}
 	var st: Dictionary = summary.get("stats", {})
 	var ch := Challenges.process(summary.get("events", []), profile.data["challenges"], profile.data["completed"],
-		{"won": summary.get("won", false), "deaths": int(st.get("deaths", 0)), "kills": int(st.get("kills", 0))})
+		{"won": summary.get("won", false), "deaths": int(st.get("deaths", 0)), "kills": int(st.get("kills", 0)),
+		"mode": str(summary.get("mode", "")), "cl": int(summary.get("cl", 99)), "level_gap": int(summary.get("level_gap", 0))})
 	for s in DB.STYLES:
 		total[s] += int(ch["xp"][s])
 	for r in ch["rewards"]:

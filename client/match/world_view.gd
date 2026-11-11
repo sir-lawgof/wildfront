@@ -114,6 +114,11 @@ func build(m: MapGrid, show_grid: bool, show_objectives: bool = true, placeholde
 				bm.size = Vector3(r.size.x, 0.1, r.size.y)
 				mi.material_override = water_mat
 				mi.position = Vector3(r.position.x + r.size.x / 2.0, -0.02, r.position.y + r.size.y / 2.0)
+			"window", "low_cover":  # see-through blockers: a low sill/counter you can shoot over
+				var lh := 0.55 if kind == "window" else 0.7
+				bm.size = Vector3(r.size.x - 0.1, lh, r.size.y - 0.1)
+				mi.material_override = _mat(wall_col.lightened(0.3) if kind == "window" else Color("8a6a44"))
+				mi.position = Vector3(r.position.x + r.size.x / 2.0, lh / 2.0, r.position.y + r.size.y / 2.0)
 		mi.mesh = bm
 		add_child(mi)
 	for i in range(m.obelisks.size() if show_objectives else 0):
@@ -149,13 +154,11 @@ func build(m: MapGrid, show_grid: bool, show_objectives: bool = true, placeholde
 		ring.position.y = 0.03
 		ring.scale = Vector3(1, 0.1, 1)
 		ob.add_child(ring)
-		var lbl := Label3D.new()
-		lbl.text = ["A", "B", "C", "D", "E"][i % 5]
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.font_size = 64
-		lbl.outline_size = 12
+		# The letter is a real screen-space Label drawn by the HUD (WorldOverlay) at this marker, not 3D text.
+		var lbl := Node3D.new()
+		lbl.set_meta("text", ["A", "B", "C", "D", "E"][i % 5])
+		lbl.add_to_group("objective_label")
 		lbl.position.y = 3.4
-		lbl.no_depth_test = true
 		ob.add_child(lbl)
 		add_child(ob)
 		obelisk_nodes.append({"crystal": cmat, "ring": rmat})

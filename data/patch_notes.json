@@ -2,6 +2,32 @@
   "_doc": "In-game patch notes (U9), written by hand. The newest version comes first; the game shows it once after an update. Each note lists the classes it affects ('all' = everyone); the 'what changed for my class' filter uses them. Keep application/config/version in project.godot equal to the newest version.",
   "versions": [
     {
+      "version": "0.8.0", "date": "2026-11-09", "title": "New ground",
+      "notes": [
+        {"text": "New map: Amberhollow, an autumn market town. A Z-shaped main street runs between the spawns, with houses whose windows look out over it, so crossing the street is a decision. Flank through the back lanes and garden alleys, and fight over the wagon, the well and the bell post in the plaza.", "classes": ["all"], "tag": "new"},
+        {"text": "New map: Newkeep Yard, a town building its new keep. Long sightlines on the road, cover everywhere in the stone yard, close quarters in the mill alley, and a half-built keep in the middle with scaffolding you can shoot through.", "classes": ["all"], "tag": "new"},
+        {"text": "New map: Sunwell Cloister, a small sunlit shrine for fast 1v1 to 4v4 games. Fight around the reflecting pool and the statue, through the arcade's arches, or down the narrow lanes outside.", "classes": ["all"], "tag": "new"},
+        {"text": "Windows and low cover: arrow slits, window frames, arcades, scaffolding, crates, carts and counters block movement but not line of sight. Shoot over them or through them; you have to walk around.", "classes": ["all"], "tag": "new"},
+        {"text": "Every map has a new colour script and lighting: warm sunlight and cool shadows, blended ground, more decoration (flowers, leaves, lanterns, banners, laundry lines), wind in the trees and cloth, and new weather (falling leaves, blossom, sunlit dust).", "classes": ["all"], "tag": "change"},
+        {"text": "Characters have leaner, more natural proportions and smooth bodies that bend at every joint. All gear has been refitted, cloth and leather are softer, and players get one of three hairstyles.", "classes": ["all"], "tag": "change"},
+        {"text": "Bots now flank: on maps with side lanes, some bots take the long way round instead of all walking down the middle.", "classes": ["all"], "tag": "qol"},
+        {"text": "The Play screen shows a top-down picture of the selected map.", "classes": ["all"], "tag": "qol"}
+      ]
+    },
+    {
+      "version": "0.7.0", "date": "2026-11-07", "title": "Skill over level",
+      "notes": [
+        {"text": "A skilled level-1 player can now beat a max-level player. Levelling gives you more ways to win (new weapons, specials, spells, sidegrade armour, perks), not a power wall: tier 7 gear is only a couple of percent above bronze.", "classes": ["all"], "tag": "change"},
+        {"text": "Everyone starts with the full toolkit: combo food, brews, restores and combat potions from level 1, and every tiered weapon has its special attack from bronze.", "classes": ["all"], "tag": "change"},
+        {"text": "Boost prayers: Keen Focus, Brute Force, Stone Skin, Sharp Sight and Arcane Will give +15% from level 1 and Keen Focus and Brute Force now stack. Valor, Precision and Insight give the same boost in one prayer for much less drain.", "classes": ["all"], "tag": "change"},
+        {"text": "Spells: damage is much closer across a spellbook (Ember Dart and Ember Surge both hit 21); later spells are about their effects. Root freezes for 10 s from level 1, and no freeze lasts longer than 10 s.", "classes": ["battlemage", "tribrid"], "tag": "change"},
+        {"text": "New spell: Smoulder (Magic 8), an Ember spell that lowers the target's Attack.", "classes": ["battlemage", "tribrid"], "tag": "new"},
+        {"text": "Unique weapons are sidegrades now: their damage is within 10% of the best tiered weapon; pick them for their specials.", "classes": ["all"], "tag": "change"},
+        {"text": "Tribrid carries Spell Satchel instead of Extra Rations, and Battlemage carries a little less food. Plate is weaker against magic; hides are tougher against melee and ranged.", "classes": ["tribrid", "battlemage", "warrior", "archer"], "tag": "change"},
+        {"text": "Underdog rewards: beating a higher combat level pays bonus kill XP, big upsets get an Upset! banner and show both levels in the kill feed, and three new challenges: Giant Slayer, David and Untouchable Rookie.", "classes": ["all"], "tag": "new"}
+      ]
+    },
+    {
       "version": "0.6.0", "date": "2026-11-05", "title": "The Proving Grounds update",
       "notes": [
         {"text": "New: the Proving Grounds. Six drills (wards, freezes, special attacks, gear switching, combo eating, reading the enemy), a fair Graduation fight and the aspirational Instructor's Challenge, plus a training dummy room.", "classes": ["all"], "tag": "new"},

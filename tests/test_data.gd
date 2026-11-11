@@ -14,18 +14,22 @@ func test_tiered_items_exist() -> void:
 	eq(DB.item("star_staff").get("name"), "Starstaff", "tier 6 staff name")
 
 
-func test_specials_only_top_tiers() -> void:
-	check(not DB.item("orichalcum_scimitar").has("spec"), "tier 5 scimitar has no spec")
-	check(DB.item("starmetal_scimitar").has("spec"), "tier 6 scimitar has spec")
+func test_every_tier_has_its_special() -> void:
+	# Skill Over Level S1: specials from tier 1, so a level-1 player has the tool too.
+	check(DB.item("bronze_scimitar").has("spec"), "tier 1 scimitar has spec")
+	check(DB.item("bronze_shortbow" if DB.has_item("bronze_shortbow") else "oak_shortbow").has("spec"), "tier 1 shortbow has spec")
+	eq(str(DB.item("bronze_scimitar")["spec"]["id"]), str(DB.item("wyrmforged_scimitar")["spec"]["id"]), "same special at every tier")
+	eq(int(DB.item("bronze_scimitar")["spec"]["cost"]), int(DB.item("wyrmforged_scimitar")["spec"]["cost"]), "same cost at every tier")
 	check(DB.item("whip").has("spec"), "whip has spec")
 
 
-func test_tiers_scale_about_7_percent() -> void:
-	# (bonus + 64) should grow by roughly 7% per tier for the scimitar's accuracy.
-	var t1 := int(DB.item("bronze_scimitar")["bonuses"]["att_melee"]) + 64
-	var t7 := int(DB.item("wyrmforged_scimitar")["bonuses"]["att_melee"]) + 64
-	var per := pow(float(t7) / float(t1), 1.0 / 6.0) - 1.0
-	check(per > 0.05 and per < 0.09, "per-tier growth %.3f" % per)
+func test_tiers_are_small_steps() -> void:
+	# Skill Over Level S2: tier 7 is a small step above tier 1 (accuracy and strength), never a wall.
+	for k in ["att_melee", "str_melee"]:
+		var t1 := int(DB.item("bronze_scimitar")["bonuses"][k]) + 64
+		var t7 := int(DB.item("wyrmforged_scimitar")["bonuses"][k]) + 64
+		check(t7 > t1, "%s still grows with tier" % k)
+		check(float(t7) / float(t1) <= 1.15, "%s tier 7 / tier 1 = %.3f" % [k, float(t7) / float(t1)])
 
 
 func test_combat_triangle_from_gear() -> void:

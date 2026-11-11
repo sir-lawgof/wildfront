@@ -1,0 +1,275 @@
+extends SceneTree
+## Skill Over Level (docs/SKILL_OVER_LEVEL.md section 4): the level x skill simulation and the T1-T7 report.
+##   godot --headless --path . --script res://tools/fairness_sim.gd -- [duels=N] [teams=M] [t6=0|1] [out=docs/balance/skill_vs_level.md] [only=t2t3]
+## duels = duels per class pairing per cell (default rules.json fairness.sim.duels_per_pairing); every pairing of
+## the default classes is played with sides swapped every other duel, all seeded, so a run is reproducible.
+## Writes the Markdown report (win-rate tables, T1-T7 pass or fail, date and git state) and prints it.
+
+var args := {"duels": "", "teams": "", "t6": "1", "out": "res://docs/balance/skill_vs_level.md", "only": "", "skill": "", "pairs": "", "sym": ""}
+var cfg: Dictionary
+var tg: Dictionary
+var ids: Array
+var cache := {}
+var duels_run := 0
+var lines: PackedStringArray = []
+
+
+func _init() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() == 2:
+			args[kv[0]] = kv[1]
+	DB.ensure_loaded()
+	cfg = DB.rule("fairness", {})
+	tg = cfg.get("targets", {})
+	ids = DB.classes["defaults"].keys()
+	var sc: Dictionary = cfg.get("sim", {})
+	var n := int(args["duels"]) if str(args["duels"]) != "" else int(sc.get("duels_per_pairing", 4))
+	var teams := int(args["teams"]) if str(args["teams"]) != "" else int(sc.get("team_matches", 10))
+	var t0 := Time.get_ticks_msec()
+	if str(args.get("only", "")) == "t2t3":
+		# Quick tuning loop: just the T2 and T3 cells.
+		var es := float(cfg.get("skills", {}).get("equal", 0.7))
+		var sk: Dictionary = cfg.get("skills", {})
+		print("T2 level 1 wins %s, T3 skilled level 1 wins %s (%d duels)" % [pct(float(cell(1, es, 40, es, n)["rate"])), pct(float(cell(1, float(sk["t3_low"]), 40, float(sk["t3_high"]), n)["rate"])), duels_run])
+		if str(args.get("pairs", "")) == "1":
+			_pairs(cell(1, es, 40, es, n))
+			print("
+".join(lines))
+		if str(args.get("sym", "")) == "1":
+			print("symmetry: L1 vs L1 %s, L40 vs L40 %s, L20 vs L40 %s, L1 vs L20 %s" % [pct(float(cell(1, es, 1, es, n)["rate"])), pct(float(cell(40, es, 40, es, n)["rate"])), pct(float(cell(20, es, 40, es, n)["rate"])), pct(float(cell(1, es, 20, es, n)["rate"]))])
+		if str(args.get("skill", "")) == "1":
+			print("skill alone: level 40 0.9 vs 0.5 %s, level 1 0.9 vs 0.5 %s" % [pct(float(cell(40, 0.9, 40, 0.5, n)["rate"])), pct(float(cell(1, 0.9, 1, 0.5, n)["rate"]))])
+		quit(0)
+		return
+	_report(n, teams, sc)
+	p("")
+	p("_%d duels and %d team matches, %.0f s._" % [duels_run, teams, (Time.get_ticks_msec() - t0) / 1000.0])
+	var text := "\n".join(lines) + "\n"
+	print(text)
+	var out := str(args["out"])
+	if out != "":
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out).get_base_dir())
+		var f := FileAccess.open(out, FileAccess.WRITE)
+		f.store_string(text)
+		print("wrote ", out)
+	quit(0)
+
+
+func p(s: String = "") -> void:
+	lines.append(s)
+
+
+static func pct(x: float) -> String:
+	return "%d%%" % int(round(x * 100.0))
+
+
+## Win rate of side A (level lv_a, skill sk_a) against side B over every class pairing, n duels per pairing.
+## Returns {"rate": float, "pairs": {a: {b: rate}}}.
+func cell(lv_a: int, sk_a: float, lv_b: int, sk_b: float, n: int) -> Dictionary:
+	var key := "%d|%.2f|%d|%.2f|%d" % [lv_a, sk_a, lv_b, sk_b, n]
+	if cache.has(key):
+		return cache[key]
+	var pairs := {}
+	var wins := 0.0
+	var total := 0
+	var pi := 0
+	for a in ids:
+		pairs[a] = {}
+		for b in ids:
+			var w := 0.0
+			for i in range(n):
+				var seed := i * 7919 + pi * 104729 + 13
+				var r: Array
+				var a_team := 0
+				if i % 2 == 0:
+					r = Balance.duel(str(a), str(b), lv_a, lv_b, seed, "", sk_a, sk_b, true)
+				else:
+					r = Balance.duel(str(b), str(a), lv_b, lv_a, seed, "", sk_b, sk_a, true)
+					a_team = 1
+				duels_run += 1
+				if int(r[0]) == a_team:
+					w += 1.0
+				elif int(r[0]) == -1:
+					w += 0.5
+			pairs[a][b] = w / n
+			wins += w
+			total += n
+			pi += 1
+	var out := {"rate": wins / maxf(1.0, float(total)), "pairs": pairs}
+	cache[key] = out
+	return out
+
+
+func _git() -> String:
+	var o: Array = []
+	var code := OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "--short", "HEAD"], o, true)
+	if code != 0:
+		return "not a git repository (working copy)"
+	var head := str(o[0]).strip_edges()
+	var st: Array = []
+	OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "status", "--porcelain"], st, true)
+	return head + (" + uncommitted changes" if str(st[0]).strip_edges() != "" else "")
+
+
+func _pass(ok: bool) -> String:
+	return "**pass**" if ok else "**FAIL**"
+
+
+func _report(n: int, teams: int, sc: Dictionary) -> void:
+	var eq_skill := float(cfg.get("skills", {}).get("equal", 0.7))
+	var ref_lv := int(sc.get("reference_level", 40))
+	var ref_sk := float(sc.get("reference_skill", eq_skill))
+	var sk: Dictionary = cfg.get("skills", {})
+	p("# Skill vs level")
+	p("")
+	p("Generated by `tools/fairness_sim.gd` (docs/SKILL_OVER_LEVEL.md). Date: %s. Git: %s. Duel mode on Castle Courtyard, one round per duel, every default-class pairing, sides swapped every other duel, %d duels per pairing per cell." % [Time.get_datetime_string_from_system(), _git(), n])
+	p("")
+	# ---- T1 (analytic)
+	var t1_max := float(tg.get("t1_max_ratio", 1.35))
+	var t1_ok := true
+	var t1_txt: Array = []
+	for cls in Fairness.t1_classes():
+		var r := float(Fairness.level_ratio(str(cls), 40, 1)["ratio"])
+		t1_ok = t1_ok and r <= t1_max
+		t1_txt.append("%s %.2fx" % [str(cls).capitalize(), r])
+	# ---- simulated cells
+	var t2 := cell(1, eq_skill, 40, eq_skill, n)
+	var t3 := cell(1, float(sk.get("t3_low", 0.9)), 40, float(sk.get("t3_high", 0.5)), n)
+	var t2_band: Array = tg.get("t2_low_win", [0.3, 0.45])
+	var t2r := float(t2["rate"])
+	var t3r := float(t3["rate"])
+	var t4r := 1.0 - t2r
+	var curve: Array = []
+	for lv in sc.get("curve_levels", [1, 5, 10, 15, 20, 28, 36, 40]):
+		curve.append([int(lv), 1.0 - float(cell(int(lv), eq_skill, 40, eq_skill, n)["rate"])])
+	var max_step := 0.0
+	for i in range(1, curve.size()):
+		max_step = maxf(max_step, absf(float(curve[i][1]) - float(curve[i - 1][1])))
+	var t5_wins := 0.0
+	var team_rows: Array = []
+	for i in range(teams):
+		var swap := i % 2 == 1
+		var r: Array
+		if swap:
+			r = Balance.team_match(str(sc.get("team_mode", "clan_clash")), str(sc.get("team_map", "frostgate_ruins")), 5000 + i, 40, float(sk.get("t5_high", 0.5)), 1, float(sk.get("t5_low", 0.8)))
+		else:
+			r = Balance.team_match(str(sc.get("team_mode", "clan_clash")), str(sc.get("team_map", "frostgate_ruins")), 5000 + i, 1, float(sk.get("t5_low", 0.8)), 40, float(sk.get("t5_high", 0.5)))
+		var low_team := 1 if swap else 0
+		var sc_arr: Array = r[1]
+		if int(r[0]) == low_team:
+			t5_wins += 1.0
+		elif int(r[0]) == -1:
+			t5_wins += 0.5
+		team_rows.append("| %d | %s | %d - %d | %.1f min |" % [i + 1, "level 1" if int(r[0]) == low_team else ("draw" if int(r[0]) == -1 else "level 40"), int(sc_arr[low_team]), int(sc_arr[1 - low_team]), int(r[2]) * 0.6 / 60.0])
+	var t5r := t5_wins / maxf(1.0, float(teams))
+	var t6_txt := "not run (t6=0)"
+	var t6_ok := true
+	if str(args["t6"]) == "1":
+		var lim := float(tg.get("t6_max_class_win", 0.6))
+		var bc: Dictionary = DB.rule("balance_check", {})
+		var worst := 0.0
+		var worst_lbl := ""
+		var runs: Array = []
+		for lv in bc.get("standard_levels", [40]):
+			runs.append(["", int(lv)])
+		for bid in Brackets.ids():
+			runs.append([str(bid), 40])
+		for rr in runs:
+			var m := Balance.matrix(int(bc.get("duels_per_pair", 20)), str(rr[0]), int(rr[1]))
+			duels_run += ids.size() * ids.size() * int(bc.get("duels_per_pair", 20))
+			for c in m["_overall"]:
+				if float(m["_overall"][c]) > worst:
+					worst = float(m["_overall"][c])
+					worst_lbl = "%s (%s)" % [str(c).capitalize(), "level %d" % int(rr[1]) if str(rr[0]) == "" else Brackets.display_name(str(rr[0]))]
+		t6_ok = worst <= lim
+		t6_txt = "highest: %s %s" % [worst_lbl, pct(worst)]
+	# ---- summary
+	p("## Targets")
+	p("")
+	p("| # | Matchup | Target | Today | Result |")
+	p("| --- | --- | --- | --- | --- |")
+	p("| T1 | Damage ratio, level-40 kit vs level-1 kit, same class, no wards (analytic) | <= %.2fx | %s | %s |" % [t1_max, ", ".join(t1_txt), _pass(t1_ok)])
+	p("| T2 | Level 1 vs level 40, both skill %.1f | Level 1 wins %s-%s | %s | %s |" % [eq_skill, pct(float(t2_band[0])), pct(float(t2_band[1])), pct(t2r), _pass(t2r >= float(t2_band[0]) and t2r <= float(t2_band[1]))])
+	p("| T3 | Level 1 at skill %.1f vs level 40 at skill %.1f | Level 1 wins >= %s | %s | %s |" % [float(sk.get("t3_low", 0.9)), float(sk.get("t3_high", 0.5)), pct(float(tg.get("t3_min_low_win", 0.6))), pct(t3r), _pass(t3r >= float(tg.get("t3_min_low_win", 0.6)))])
+	p("| T4 | Level 40 vs level 1, equal skill | Level 40 wins >= %s | %s | %s |" % [pct(float(tg.get("t4_min_high_win", 0.55))), pct(t4r), _pass(t4r >= float(tg.get("t4_min_high_win", 0.55)))])
+	p("| T5 | Five level 1 at skill %.1f vs five level 40 at skill %.1f, %s | Level-1 team wins >= %s | %s of %d | %s |" % [float(sk.get("t5_low", 0.8)), float(sk.get("t5_high", 0.5)), str(sc.get("team_mode", "clan_clash")), pct(float(tg.get("t5_min_low_team_win", 0.55))), pct(t5r), teams, _pass(t5r >= float(tg.get("t5_min_low_team_win", 0.55)))])
+	p("| T6 | U9 class balance (every default class and bracket kit) | No class above %s | %s | %s |" % [pct(float(tg.get("t6_max_class_win", 0.6))), t6_txt, _pass(t6_ok) if str(args["t6"]) == "1" else "-"])
+	p("| T7 | Level-40 win rate vs level gap, equal skill | No jump above %d points between neighbouring tiers | biggest jump %d points | %s |" % [int(round(float(tg.get("t7_max_step", 0.08)) * 100)), int(round(max_step * 100)), _pass(max_step <= float(tg.get("t7_max_step", 0.08)))])
+	p("")
+	# ---- matrix
+	p("## Level x skill matrix")
+	p("")
+	p("Win rate of a player at the row's level and the column's skill against a level-%d player at skill %.1f." % [ref_lv, ref_sk])
+	p("")
+	var skills: Array = sc.get("skills", [0.3, 0.5, 0.7, 0.9])
+	var hdr := "| Level |"
+	var sep := "| --- |"
+	for s in skills:
+		hdr += " skill %.1f |" % float(s)
+		sep += " --- |"
+	p(hdr)
+	p(sep)
+	for lv in sc.get("levels", [1, 10, 20, 30, 40]):
+		var row := "| %d |" % int(lv)
+		for s in skills:
+			row += " %s |" % pct(float(cell(int(lv), float(s), ref_lv, ref_sk, n)["rate"]))
+		p(row)
+	p("")
+	# ---- skill alone
+	p("## Skill alone (both players at the same level)")
+	p("")
+	p("Win rate of the row's skill against the column's skill. If skill can't win at equal level, it can't beat level either.")
+	p("")
+	for lv in [40, 1]:
+		var h2 := "| Level %d |" % lv
+		var s2 := "| --- |"
+		for s in skills:
+			h2 += " vs %.1f |" % float(s)
+			s2 += " --- |"
+		p(h2)
+		p(s2)
+		for sa in skills:
+			var row2 := "| skill %.1f |" % float(sa)
+			for sb in skills:
+				row2 += " %s |" % ("-" if is_equal_approx(float(sa), float(sb)) else pct(float(cell(lv, float(sa), lv, float(sb), n)["rate"])))
+			p(row2)
+		p("")
+	# ---- T7 curve
+	p("## Level curve at equal skill (%.1f)" % eq_skill)
+	p("")
+	p("| Lower player's level | Level-40 win rate | Change from previous |")
+	p("| --- | --- | --- |")
+	for i in range(curve.size()):
+		var d := "-" if i == 0 else "%+d points" % int(round((float(curve[i][1]) - float(curve[i - 1][1])) * 100))
+		p("| %d | %s | %s |" % [int(curve[i][0]), pct(float(curve[i][1])), d])
+	p("")
+	# ---- T2 per pairing
+	p("## T2 by class pairing: level-1 row class vs level-40 column class, both skill %.1f" % eq_skill)
+	p("")
+	_pairs(t2)
+	p("## T3 by class pairing: level-1 row class at skill %.1f vs level-40 column class at skill %.1f" % [float(sk.get("t3_low", 0.9)), float(sk.get("t3_high", 0.5))])
+	p("")
+	_pairs(t3)
+	p("## T5 team matches")
+	p("")
+	p("| Match | Winner | Score (level 1 - level 40) | Length |")
+	p("| --- | --- | --- | --- |")
+	for r in team_rows:
+		p(str(r))
+
+
+func _pairs(c: Dictionary) -> void:
+	var hdr := "| |"
+	var sep := "| --- |"
+	for b in ids:
+		hdr += " %s |" % str(b).capitalize()
+		sep += " --- |"
+	p(hdr)
+	p(sep)
+	for a in ids:
+		var row := "| %s |" % str(a).capitalize()
+		for b in ids:
+			row += " %s |" % pct(float(c["pairs"][a][b]))
+		p(row)
+	p("")

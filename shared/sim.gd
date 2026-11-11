@@ -44,6 +44,10 @@ func setup(p_mode_id: String, map_id: String, p_options: Dictionary = {}) -> voi
 	var over: Dictionary = options.get("mode_overrides", {})
 	for k in over:
 		mode[k] = over[k]
+	# Small maps cap team sizes (Sunwell Cloister plays Clan Clash at 4v4): map JSON "max_team_size".
+	var cap := int((DB.maps[map_id] as Dictionary).get("max_team_size", 0))
+	if cap > 0 and int(mode.get("teams", 2)) > 0 and int(mode.get("team_size", 5)) > cap:
+		mode["team_size"] = cap
 	map = MapGrid.from_json(DB.maps[map_id])
 	rules = ModeRules.new(self, mode)
 	if options.has("seed"):
@@ -255,6 +259,14 @@ func _apply_intent(fid: int, it: Dictionary) -> void:
 						f.autocast_by_weapon[str(f.equipment["weapon"])] = sid
 					if sid != "":
 						msg(fid, "Autocast: " + str(DB.spells[sid]["name"]))
+		"swap":
+			# Inventory rearrange (drag and drop in the side panel). Free action, like OSRS.
+			var a := int(it.get("from", -1))
+			var b := int(it.get("to", -1))
+			if a >= 0 and b >= 0 and a < f.inventory.size() and b < f.inventory.size() and a != b:
+				var tmp: Variant = f.inventory[a]
+				f.inventory[a] = f.inventory[b]
+				f.inventory[b] = tmp
 		"equip", "use", "unequip", "spec", "switch_set", "equip_set":
 			f.action_queue.append(it)
 		"prayer":
@@ -581,25 +593,13 @@ func _process_prayers(f: Fighter) -> void:
 		if pr.has("protect") and f.ward_block_ticks > 0:
 			msg(f.id, "Your wards have been severed!")
 			continue
-		var groups: Array = pr.get("groups", [])
-		for other in f.active_prayers.duplicate():
-			var og: Array = DB.prayers[other].get("groups", [])
-			for g in groups:
-				if og.has(g):
-					f.active_prayers.erase(other)
-					break
-		f.active_prayers.append(pid)
+		RulesInfo.activate_prayer(f.active_prayers, pid)
 	f.prayer_queue.clear()
 	if f.active_prayers.is_empty():
 		return
-	var drain := 0.0
-	for p in f.active_prayers:
-		drain += float(DB.prayers[p]["drain"])
-	if f.has_perk("iron_will"):
-		drain *= 0.75
-	f.prayer_drain_counter += drain
-	var resistance := 60.0 + 2.0 * float(f.bonuses["prayer"])
-	resistance = maxf(resistance, 10.0)
+	# Same helpers as the prayer tooltips (shared/rules_info.gd), so the numbers shown always match.
+	f.prayer_drain_counter += RulesInfo.prayer_drain_per_tick(f.active_prayers, f.has_perk("iron_will"))
+	var resistance := RulesInfo.prayer_resistance(int(f.bonuses["prayer"]))
 	while f.prayer_drain_counter >= resistance:
 		f.prayer_drain_counter -= resistance
 		f.prayer_points -= 1
@@ -998,7 +998,9 @@ func deal_damage(t: Fighter, dmg: int, src_id: int, style: String, info: Diction
 	var kind := "hit" if dmg > 0 else "block"
 	if style == "poison":
 		kind = "poison"
-	add_event({"type": "splat", "target": t.id, "amount": dmg, "kind": kind, "style": style})
+	# src / max are presentation only (XP drops and the max-hit splat on the client).
+	add_event({"type": "splat", "target": t.id, "amount": dmg, "kind": kind, "style": style, "src": src_id,
+		"max": dmg > 0 and int(info.get("max_hit", 0)) > 0 and int(info.get("raw", 0)) >= int(info.get("max_hit", 0))})
 	var src := get_fighter(src_id)
 	if src != null and src != t:
 		src.damage_dealt += dmg
@@ -1114,6 +1116,7 @@ func _kill(v: Fighter) -> void:
 		fighters.erase(v.id)
 		return
 	v.deaths += 1
+	var underdog := 0
 	var food_left := 0
 	for e in v.inventory:
 		if e != null and DB.item(str(e["id"])).has("heal"):
@@ -1139,6 +1142,10 @@ func _kill(v: Fighter) -> void:
 		if credit.last_killer_id == v.id:
 			credit.revenge_kills[kstyle] = int(credit.revenge_kills.get(kstyle, 0)) + 1
 			msg(credit.id, "Revenge!")
+		# Underdog XP (rewards only): beating a higher combat level pays extra kill XP.
+		underdog = int(round(int(DB.levels["xp"].get("kill", 100)) * Progression.underdog_bonus(credit.combat_level, v.combat_level)))
+		if underdog > 0:
+			credit.underdog_xp[kstyle] = int(credit.underdog_xp.get(kstyle, 0)) + underdog
 		credit.kills_this_life_styles[kstyle] = true
 		var kwt := _weapon_type_of_kill(credit, v)
 		credit.life_weapon_kills[kwt] = int(credit.life_weapon_kills.get(kwt, 0)) + 1
@@ -1150,6 +1157,7 @@ func _kill(v: Fighter) -> void:
 			"victim_frozen": v.frozen_ticks > 0, "victim_bot": v.is_bot, "dist": MapGrid.chebyshev(credit.pos, v.pos), "hp": credit.hp,
 			"victim_rebuke": v.rebuke_armed, "first_hit_tick": _first_hit_tick(v, credit.id), "tick": tick,
 			"damage_taken_life": credit.damage_taken_life, "streak_kill": streak_kill,
+			"level_gap": v.combat_level - credit.combat_level,
 		})
 		if not first_blood:
 			first_blood = true
@@ -1178,7 +1186,14 @@ func _kill(v: Fighter) -> void:
 			src.assist_styles[best_style] = int(src.assist_styles.get(best_style, 0)) + 1
 	v.last_killer_id = credit.id if credit != null else -1
 	v.streak = 0
-	add_event({"type": "kill", "killer": credit.id if credit != null else -1, "victim": v.id, "weapon": kweapon, "style": kstyle})
+	var kev := {"type": "kill", "killer": credit.id if credit != null else -1, "victim": v.id, "weapon": kweapon, "style": kstyle}
+	if credit != null and credit.npc_kind == "":
+		# Combat levels go in the event (the kill feed shows them when the gap is big); underdog = bonus XP paid.
+		kev["killer_cl"] = credit.combat_level
+		kev["victim_cl"] = v.combat_level
+		kev["underdog_xp"] = underdog
+		kev["upset"] = Progression.is_upset(credit.combat_level, v.combat_level)
+	add_event(kev)
 	rules.on_death(v)
 
 
@@ -1222,7 +1237,15 @@ func death_recap(fid: int, death_tick: int) -> Dictionary:
 		e["ago"] = death_tick - int(e["tick"])
 		e["name"] = str(DB.item(str(e["item"])).get("name", e["item"]))
 	var killer := get_fighter(int(r["killer"]))
+	var me := get_fighter(fid)
+	var food_left := 0
+	if me != null:
+		for e in me.inventory:
+			if e != null and DB.item(str(e["id"])).has("heal"):
+				food_left += 1
 	return {"hits": hits, "eats": eats, "wasted_heal": r["wasted_heal"], "killer": killer.name if killer != null else "",
+		"killer_cl": killer.combat_level if killer != null else 0, "my_cl": me.combat_level if me != null else 0,
+		"spec_left": me.spec_energy if me != null else 0, "food_left": food_left,
 		"wrong_wards": hits.filter(func(h): return bool(h["wrong_ward"])).size(), "tick": death_tick}
 
 

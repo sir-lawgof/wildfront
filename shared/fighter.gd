@@ -117,6 +117,7 @@ var kill_styles: Dictionary = {"melee": 0, "ranged": 0, "magic": 0}
 var assist_styles: Dictionary = {"melee": 0, "ranged": 0, "magic": 0}
 var spec_kills: Dictionary = {"melee": 0, "ranged": 0, "magic": 0}
 var revenge_kills: Dictionary = {"melee": 0, "ranged": 0, "magic": 0}
+var underdog_xp: Dictionary = {"melee": 0, "ranged": 0, "magic": 0}  ## bonus kill XP for beating higher levels
 var captures: int = 0
 var rounds_won: int = 0
 var objective_score: int = 0

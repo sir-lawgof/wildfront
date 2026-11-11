@@ -6,26 +6,36 @@ extends RefCounted
 const PALETTE_MATERIAL := "res://assets/materials/palette.tres"
 const ENV_MATERIAL := "res://assets/materials/env.tres"
 const ENV_MODULES := "res://data/art/env_modules.json"
-## Environment budgets per module role (docs/ENVIRONMENT.md section 9).
-const ENV_BUDGET := {"wall": 150, "face": 60, "rampart": 250, "pillar": 250, "block": 400, "structure": 1200,
-	"border": 150, "decor": 60, "water_decor": 120, "scatter": 500, "backdrop": 2000, "marker": 200,
-	"marker_base": 150, "objective": 300, "wall_top": 80}
+## Environment budgets per module role (docs/ENVIRONMENT.md section 9, raised in VISUAL_UPGRADE_AND_MAPS V5 for
+## the denser dressing: pieces are merged into chunk meshes, so the whole-frame triangle and draw-call budgets are
+## what limits them; see docs/DECISIONS.md). window / low_cover / overhead are the V6 map features.
+const ENV_BUDGET := {"wall": 200, "face": 120, "rampart": 250, "pillar": 250, "block": 450, "structure": 1200,
+	"border": 150, "decor": 140, "water_decor": 160, "scatter": 500, "backdrop": 2000, "marker": 200,
+	"marker_base": 150, "objective": 300, "wall_top": 80, "window": 300, "low_cover": 300, "overhead": 200}
 const MODELS_DIR := "res://assets/models"
 const ANIM_LIBRARY := "res://assets/animations/character.res"
 const BASE_BODY := "res://assets/models/characters/base_body.glb"
 
 ## Mesh-node slot prefixes allowed in characters/ and gear/ files: "<slot>__<bone>".
-const SLOTS := ["body", "helm", "armour_body", "armour_legs", "boots", "gloves", "weapon", "offhand", "cape", "ammo", "fx"]
+const SLOTS := ["body", "helm", "armour_body", "armour_legs", "boots", "gloves", "weapon", "offhand", "cape", "ammo", "fx",
+	"hair1", "hair2", "hair3"]
 
-const BONES := ["root", "hips", "spine", "chest", "neck", "head", "upperarm_L", "forearm_L", "hand_L",
-	"socket_offhand", "upperarm_R", "forearm_R", "hand_R", "socket_weapon", "socket_back",
-	"thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R"]
+## art/blender/lib/rig.py BONES (PROPORTIONS_AND_WEAPON_ANIMATION.md P1 added clavicles, finger chains, toes and
+## socket_shield).
+const BONES := ["root", "hips", "spine", "chest", "neck", "head", "clavicle_L", "upperarm_L", "forearm_L", "hand_L",
+	"socket_offhand", "socket_shield", "clavicle_R", "upperarm_R", "forearm_R", "hand_R", "socket_weapon", "socket_back",
+	"thigh_L", "shin_L", "foot_L", "toes_L", "thigh_R", "shin_R", "foot_R", "toes_R",
+	"thumb_01_L", "thumb_02_L", "thumb_03_L", "index_01_L", "index_02_L", "index_03_L",
+	"fingers_01_L", "fingers_02_L", "fingers_03_L", "thumb_01_R", "thumb_02_R", "thumb_03_R",
+	"index_01_R", "index_02_R", "index_03_R", "fingers_01_R", "fingers_02_R", "fingers_03_R",
+	"lash_01", "lash_02", "lash_03", "lash_04", "lash_05", "lash_06"]
 
-## Triangle budgets (max). Base body is 800-1200 in the doc; only the max is enforced.
-const BUDGET_BASE_BODY := 1200
-const BUDGET_FULL_CHARACTER := 2500
-const BUDGET_SLOT := {"weapon": 250, "offhand": 300, "helm": 300, "armour_body": 300, "armour_legs": 300,
-	"boots": 300, "gloves": 300, "cape": 300, "ammo": 120, "fx": 300}
+## Triangle budgets (max), from VISUAL_UPGRADE_AND_MAPS.md section 2 (lean smooth bodies): body up to 9,000,
+## each armour or clothing piece up to 2,500, a weapon up to 1,500, a full character up to 15,000.
+const BUDGET_BASE_BODY := 9000
+const BUDGET_FULL_CHARACTER := 15000
+const BUDGET_SLOT := {"weapon": 1500, "offhand": 2500, "helm": 2500, "armour_body": 2500, "armour_legs": 2500,
+	"boots": 2500, "gloves": 2500, "cape": 2500, "ammo": 300, "fx": 600, "hair1": 600, "hair2": 600, "hair3": 600}
 const BUDGET_PROP := 500
 const BUDGET_FX := 300
 

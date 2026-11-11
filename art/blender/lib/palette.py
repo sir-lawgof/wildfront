@@ -37,8 +37,9 @@ def cell(name):
 def uv(name):
     """Blender UV (origin bottom-left) of the centre of a swatch cell. glTF export flips V for Godot."""
     c, r = cell(name)
-    g = meta()["grid"]
-    return ((c + 0.5) / g, 1.0 - (r + 0.5) / g)
+    gw = meta().get("grid_w", meta()["grid"])
+    gh = meta().get("grid_h", meta()["grid"])
+    return ((c + 0.5) / gw, 1.0 - (r + 0.5) / gh)
 
 
 def tier_material(tier, family):

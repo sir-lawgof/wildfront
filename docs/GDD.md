@@ -1,3 +1,23 @@
+| Ember Dart | Elemental | 21 | — | 1 | Fire Strike |
+| Root | Elemental | 0 | Freeze 10 s | 1 | Bind |
+| Thorn Snare | Elemental | 3 | Freeze 10 s | 2 | Snare |
+| Ember Bolt | Elemental | 21 | — | 3 | Fire Bolt |
+| Ember Blast | Elemental | 21 | — | 6 | Fire Blast |
+| Smoulder | Elemental | 18 | Lowers target Attack 10% | 8 | (new) |
+| Frost Shard | Forbidden | 19 | Freeze 5 s | 11 | Ice Rush |
+| Ember Wave | Elemental | 21 | — | 12 | Fire Wave |
+| Frost Nova | Forbidden | 20 | Freeze 10 s, 3 × 3 area | 14 | Ice Burst |
+| Bramble Grasp | Elemental | 5 | Freeze 10 s, 3 × 3 area | 17 | Entangle |
+| Miasma Storm | Forbidden | 20 | Poison, 3 × 3 area | 18 | Smoke Barrage |
+| Frost Spear | Forbidden | 20 | Freeze 10 s | 21 | Ice Blitz |
+| Leech Bolt | Forbidden | 21 | Heals you 25% of damage dealt | 23 | Blood Blitz |
+| Ember Surge | Elemental | 21 | — | 24 | Fire Surge |
+| Gloom Storm | Forbidden | 21 | Lowers target Attack 15%, 3 × 3 area | 26 | Shadow Barrage |
+| Glacial Storm | Forbidden | 22 | Freeze 10 s, 3 × 3 area | 30 | Ice Barrage |
+| Leech Storm | Forbidden | 21 | Heals you 25% of damage dealt, 3 × 3 area | 32 | Blood Barrage |
+
+Spell damage is compressed (Skill Over Level): the Elemental damage spells all hit 21 (Smoulder 18) and Forbidden ones 19-22, so later spells are worth unlocking for their effects (area, heal, poison, drain, damage on a freeze). Gear can add at most +5% magic damage (`magic_damage_cap_pct`).
+
 # Instructions for Claude Code — read this first
 
 This file is the game design document (GDD) for **Wildfront**, a browser PvP game with Old School RuneScape-style tick combat and Call of Duty 4-style progression. Save it in the repo as `docs/GDD.md`. It is the source of truth for every design decision.
@@ -32,7 +52,7 @@ Design document, last updated Nov 2, 2026.
 
 ## 1. Overview
 
-Wildfront (working title) is a round-based team PvP game. Fights use Old School RuneScape's 0.6-second tick combat. Progression copies Call of Duty 4: create-a-class, challenges, kill streaks and prestige. A match lasts 8–12 minutes. Melee, Ranged and Magic each level up separately from 1 to 40. You start in bronze-tier gear, and every level unlocks stronger weapons, armour, spells or prayers.
+Wildfront (working title) is a round-based team PvP game. Fights use Old School RuneScape's 0.6-second tick combat. Progression copies Call of Duty 4: create-a-class, challenges, kill streaks and prestige. A match lasts 8–12 minutes. Melee, Ranged and Magic each level up separately from 1 to 40. You start in bronze-tier gear with every core PvP tool, and every level unlocks new weapons, armour, spells, prayers or perks: more ways to win, not a power wall (see docs/SKILL_OVER_LEVEL.md).
 
 | Item | Decision |
 | --- | --- |
@@ -47,7 +67,7 @@ Wildfront (working title) is a round-based team PvP game. Fights use Old School 
 ### Design pillars
 
 1. **Ticks, not twitch.** Every action resolves on a 600 ms server tick. Fights are won by timing: prayer switches, gear swaps, eating and special attacks, not aim.
-2. **Earn your gear, keep it fair.** Players start weak and unlock stronger gear, spells and prayers in each style. Small tier steps, combat-level matchmaking and an equal-gear playlist keep skill as the deciding factor.
+2. **Skill over level.** A skilled level-1 player can beat a max-level player; levelling up gives you more ways to win. Every core tool (wards, a freeze, a special attack, combo food, brews, boost prayers) is there at level 1; tiers are small steps, and unlocks add options and counters rather than raw power. Measured by `tools/fairness_sim.gd` against targets T1-T7 (`docs/balance/skill_vs_level.md`).
 3. **One more match.** A steady drip of XP, unlocks, challenges and cosmetics, the way CoD4 did it.
 4. **Built to be pitched.** Every system maps cleanly onto an existing OSRS system. Jagex should be able to picture it as a minigame next to Last Man Standing, PvP Arena and Soul Wars.
 
@@ -115,11 +135,11 @@ Ranged uses the same shape with Ranged Strength. Magic max hit comes from the sp
 ### Special attacks
 
 - Special energy is a 0–100% bar that regenerates 10% every 30 seconds and refills on respawn.
-- Special attacks cost 25–100% energy depending on the weapon (per-weapon, section 7). Classic plays: spec-switch to a dagger or claws for a fast knockout.
+- Special attacks cost 25–100% energy depending on the weapon (per-weapon, section 7). Every tiered weapon has its special from tier 1 (bronze), so spec timing is a skill a level-1 player uses too. Classic plays: spec-switch to a dagger or claws for a fast knockout.
 
 ### Freezes and status effects
 
-- Freezes stop movement but allow attacking. Durations come from the spell: 5, 10, 15 or 20 seconds.
+- Freezes stop movement but allow attacking. Durations come from the spell: 5 or 10 seconds (10 s is the longest any freeze lasts; later freeze spells add damage or an area, not a longer lock-down).
 - After a freeze ends, the player is immune to freezes for 5 seconds (3 seconds with the Unbound perk).
 - Poison and venom: per-tick damage on a timer, cured by antidotes.
 
@@ -163,7 +183,11 @@ Bots fill empty slots. They matter for a solo developer: they let you test every
 
 ## 4. Maps
 
-Launch with four maps that support every mode. Each map is a tile grid stored as data (JSON or Tiled `.tmj`). Each map lists its spawn zones, obelisk points, altars and banner points.
+Launch with seven maps. Each map is a tile grid stored as data (JSON; the three newest are generated by scripts in
+`tools/maps/`). Each map lists its spawn zones, obelisk points, altars and banner points. Besides walls and pillars
+(block movement and sight) and water (blocks movement only), maps use **windows** (arrow slits, window frames,
+arcades, scaffolding) and **low cover** (crates, carts, counters, fences): both block movement but not sight, so you
+can shoot from a building into the street, or over a cart. Bot playtests and lane reports live in `docs/maps/`.
 
 | Map | Size (tiles) | Theme | Layout idea | OSRS flavour for the pitch |
 | --- | --- | --- | --- | --- |
@@ -171,6 +195,9 @@ Launch with four maps that support every mode. Each map is a tile grid stored as
 | Ember Outpost | 56 × 56 | Desert trading post | Tight market alleys plus one long open road that favours ranged | Al Kharid / desert |
 | Mirewatch Keep | 72 × 72 | Swamp keep | Raised walkways; a central keep with two entrances (good for Rune Ritual) | Morytania |
 | Castle Courtyard | 48 × 48 | Two facing castles | Small and symmetric; built for Last Stand and Duel | Castle Wars |
+| Amberhollow | 41 × 73 | Autumn hillside market town | A Z-shaped main street lined with two-room houses whose windows overlook it; back lanes and garden alleys flank it; the market plaza with the wagon, the well and the bell post is the crossfire zone | (CoD4 Crossfire-style layout) |
+| Newkeep Yard | 65 × 65 | A town building its new keep, spring morning | A half-built keep with scaffolding in the centre; a long open road (ranged) on one flank, the stone yard (mixed) in the middle, a tight mill alley (melee) on the other; forge and stables as side buildings | (CoD4 Backlot-style layout) |
+| Sunwell Cloister | 41 × 41 | Sunlit shrine plaza | A cloister courtyard with a reflecting pool and statue, ringed by a see-through arcade with one gate per side; long narrow lanes with jogs and alcoves outside; spawns a few steps from the action. Up to 4v4 | (CoD4 Showdown-style layout) |
 
 ### Design rules
 
@@ -182,7 +209,7 @@ Launch with four maps that support every mode. Each map is a tile grid stored as
 
 ## 5. Progression
 
-Melee, Ranged and Magic each have their own level, from 1 to 40, and level up separately. Every level of every style unlocks at least one item, spell or prayer (section 7). You start with bronze-tier gear and earn stronger gear as you level. Your combat level is the average of the three, and it unlocks shared rewards such as perks and utility prayers.
+Melee, Ranged and Magic each have their own level, from 1 to 40, and level up separately. Every level of every style unlocks at least one item, spell or prayer (section 7). You start with bronze-tier gear and earn new gear, specials and sidegrades as you level; each tier is a small step, so a skilled newcomer can still win. Your combat level is the average of the three, and it unlocks shared rewards such as perks and utility prayers.
 
 ### Style levels
 
@@ -214,6 +241,7 @@ XP goes to the style that earned it, like OSRS combat XP. Damage done with a bow
 | --- | --- | --- |
 | Damage dealt | 4 per point of damage | The style that dealt it |
 | Kill | 100 | The style of the killing hit |
+| Underdog kill (victim 5+ combat levels above you) | +10% kill XP per 5 levels, up to +100% | The style of the killing hit |
 | Assist (10+ damage to the victim) | 30 | The style you did the most damage with |
 | Kill with a special attack | +50 bonus | That weapon's style |
 | Revenge kill (killing your last killer) | +50 bonus | The style of the killing hit |
@@ -229,11 +257,12 @@ If you dealt no damage in a match, split XP goes to the style of your class's pr
 
 ### Matchmaking and fairness
 
-Gear now gets stronger with level, so a level-40 player has a real edge over a level-1 player. Three rules keep new players in the game:
+A level-40 player has a small edge over a level-1 player (about 56/44 at equal skill; a skilled level 1 beats an average level 40). Three rules keep new players in the game:
 
 - **Combat level brackets.** Casual playlists match players within about 8 combat levels of each other when the queue allows. This is the game's version of OSRS Wilderness level ranges.
 - **Bracket playlists (Even Ground is now the Warlord bracket).** Everyone gets the same fixed kit for the match, as in Last Man Standing. New players can try endgame gear, and it is the fairest test of skill. XP still counts.
-- **Balanced tiers.** Each tier is roughly 6–8% stronger than the one before, not double. Skill at switching and prayer still beats a one-tier gear edge.
+- **Flat tiers.** Tier 7 is only a few percent above tier 1 (+0.25 bonus per tier, flattened around tier 4 so mid levels kept their numbers). A level-40 kit deals about 1.1x a level-1 kit's damage per tick (target T1: at most 1.35x). Skill at switching, prayer, specs and eating decides fights.
+- **Underdog rewards.** Killing a higher combat level pays +10% kill XP per 5 levels of difference (up to +100%); a 10-level upset shows both levels in the kill feed and an Upset! banner. Rewards only, never combat.
 
 ### Titles
 
@@ -296,26 +325,26 @@ The table shows the classes at level 1. Default classes upgrade on their own to 
 | Perk | Tier | Effect | Combat level |
 | --- | --- | --- | --- |
 | Extra Rations | 1 | +3 main food | 1 |
-| Extra Brew | 1 | +1 brew and +1 restore potion | 6 |
-| Spell Satchel | 1 | Freeze spells cost no runes this life (otherwise 30 casts) | 9 |
+| Extra Brew | 1 | +1 brew and +1 restore potion | 2 |
+| Spell Satchel | 1 | Freeze spells cost no runes this life (otherwise 30 casts) | 3 |
 | Snare Trap | 1 | Place one trap on a tile; an enemy who steps on it is frozen 5 s. Shows on the minimap for allies | 17 |
 | Spare Spec | 1 | Start each life with 100% spec plus a 25% spec restore potion | 32 |
 | Rebuke | 2 | Cast once every 30 s: the next hit taken reflects 75% of its damage | 1 |
 | Iron Will | 2 | Prayer drains 25% slower | 3 |
-| Fleet Foot | 2 | Run energy drains 50% slower | 8 |
+| Fleet Foot | 2 | Run energy drains 50% slower | 4 |
 | Antivenom | 2 | Immune to poison and venom for the whole life | 18 |
 | Steady Hand | 2 | Special energy regenerates twice as fast | 22 |
 | Unbound | 3 | Freeze immunity after a freeze lasts 3 s instead of 5 | 1 |
-| Quick Hands | 3 | Up to 10 equips per tick instead of 8 | 11 |
+| Quick Hands | 3 | Up to 10 equips per tick instead of 8 | 4 |
 | Shadowstep | 3 | Hidden from the Scrying Orb streak; no footstep sounds | 13 |
 | Eagle Sight | 3 | See enemy overhead prayers from 5 tiles further away | 28 |
 | Second Wind | 3 | Once per life, the first time you drop below 10 HP, heal 15 HP over 5 ticks | 34 |
 
-Balance rule for perks: a perk may change your options or resources. It may not add flat accuracy, damage or defence. Power comes from gear tiers, which the matchmaking accounts for; perks only add options.
+Balance rule for perks: a perk may change your options or resources. It may not add flat accuracy, damage or defence. The combat-relevant perks unlock by combat level 4, when create-a-class opens (CoD4 style); later perks are alternatives inside their tier, not upgrades.
 
 ## 7. Unlocks by level
 
-Every level from 1 to 40 in each style unlocks at least one thing, and some levels unlock several. Gear comes in seven tiers. Each tier is about 7% stronger than the last in offence and defence bonuses. Special attacks only appear on top-tier and unique weapons. In-game names are original; the OSRS analogue columns are for the pitch only (section 13). All of it lives in data files: a build script reads them and generates `unlocks.json`, which drives the menus and the level-up screen.
+Every level from 1 to 40 in each style unlocks at least one thing, and some levels unlock several. Gear comes in seven tiers. Tiers are small steps (+0.25 to each bonus per tier; tier 7 is a couple of percent above tier 1): they are the progression players see, not a power wall. Every tiered weapon has its special attack from tier 1. Unique weapons are sidegrades: within 10% of the best tiered weapon's damage, valued for their special or playstyle. In-game names are original; the OSRS analogue columns are for the pitch only (section 13). All of it lives in data files: a build script reads them and generates `unlocks.json`, which drives the menus and the level-up screen.
 
 ### Gear tiers
 
@@ -333,7 +362,7 @@ Armour sets are helm, body, legs, shield (or off-hand) and boots. Each style als
 
 ### Weapon types and special attacks
 
-Tiered weapons get stronger each tier. Only their Starmetal and Wyrmforged versions carry a special attack. Unique weapons exist in one version and always have a special.
+Tiered weapons gain a little each tier, and every tier carries the weapon's special attack. Unique weapons exist in one version and always have a special.
 
 | Weapon | Style | Speed (ticks) | Spec cost | Special attack | OSRS analogue |
 | --- | --- | --- | --- | --- | --- |
@@ -388,21 +417,23 @@ Only one prayer of each kind can be active (for example, one Strength boost). Hi
 | Prayer | Unlocked by | Level | Effect | OSRS analogue |
 | --- | --- | --- | --- | --- |
 | Ward of Blades / Arrows / Spells | Combat level | 1 | −30% damage from that style | Protect from Melee / Missiles / Magic |
-| Stone Skin I / II / III | Combat level | 2 / 7 / 12 | +5 / 10 / 15% Defence | Thick Skin / Rock Skin / Steel Skin |
+| Stone Skin I / II / III | Combat level | 1 / 7 / 12 | +15% Defence (II and III drain less) | Thick Skin / Rock Skin / Steel Skin |
 | Mending | Combat level | 5 | Hitpoints regenerate twice as fast | Rapid Heal |
 | Endurance | Combat level | 10 | Potion boosts wear off 50% slower | Preserve |
 | Sap | Combat level | 14 | Drains target's prayer by 1/4 of your damage | Smite |
 | Last Rites | Combat level | 21 | Below 10% HP: heal 25% of Prayer level, prayer drops to 0 | Redemption |
 | Reckoning | Combat level | 25 | On death, hits adjacent enemies for up to 25% of Prayer level | Retribution |
 | Devotion | Combat level | 36 | Prayer points regenerate slowly | Rapid Restore |
-| Keen Focus I / II / III | Melee | 1 / 7 / 13 | +5 / 10 / 15% Attack | Clarity / Improved / Incredible Reflexes |
-| Brute Force I / II / III | Melee | 2 / 8 / 14 | +5 / 10 / 15% Strength | Burst / Superhuman / Ultimate Strength |
-| Gallantry | Melee | 23 | +15% Attack, +18% Strength, +20% Defence | Chivalry |
-| Valor | Melee | 31 | +20% Attack, +23% Strength, +25% Defence | Piety |
-| Sharp Sight I / II / III | Ranged | 1 / 7 / 13 | +5 / 10 / 15% ranged accuracy and strength | Sharp / Hawk / Eagle Eye |
-| Precision | Ranged | 31 | +20% ranged accuracy, +23% ranged strength, +25% Defence | Rigour |
-| Arcane Will I / II / III | Magic | 1 / 7 / 13 | +5 / 10 / 15% magic accuracy | Mystic Will / Lore / Might |
-| Insight | Magic | 31 | +25% magic accuracy, +25% Defence | Augury |
+| Keen Focus I / II / III | Melee | 1 / 7 / 13 | +15% Attack (II and III drain less) | Clarity / Improved / Incredible Reflexes |
+| Brute Force I / II / III | Melee | 1 / 8 / 14 | +15% Strength (II and III drain less) | Burst / Superhuman / Ultimate Strength |
+| Gallantry | Melee | 23 | +15% Attack, Strength and Defence in one prayer | Chivalry |
+| Valor | Melee | 31 | +15% Attack, Strength and Defence in one prayer, lowest drain | Piety |
+| Sharp Sight I / II / III | Ranged | 1 / 7 / 13 | +15% ranged accuracy and strength (II and III drain less) | Sharp / Hawk / Eagle Eye |
+| Precision | Ranged | 31 | +15% ranged accuracy, ranged strength and Defence in one prayer | Rigour |
+| Arcane Will I / II / III | Magic | 1 / 7 / 13 | +15% magic accuracy (II and III drain less) | Mystic Will / Lore / Might |
+| Insight | Magic | 31 | +15% magic accuracy and Defence in one prayer | Augury |
+
+Boost prayers follow "same power, more effort at low levels" (Skill Over Level, option A): Keen Focus, Brute Force and Stone Skin stack, so a level-1 player who manages three prayers has the full boost. Valor, Precision and Insight give the same boost in one slot for much lower drain; that convenience is what levels buy.
 
 ### Melee unlocks
 
@@ -410,8 +441,8 @@ Defenders are off-hand items that add attack and defence bonuses. Sidegrade sets
 
 | Melee level | Unlocks |
 | --- | --- |
-| 1 | Bronze scimitar, Bronze armour set, Keen Focus I |
-| 2 | Bronze dagger, Brute Force I |
+| 1 | Bronze scimitar (with its special), Bronze armour set, Keen Focus I, Brute Force I |
+| 2 | Bronze dagger |
 | 3 | Bronze longsword |
 | 4 | Bronze battleaxe, Bronze warhammer |
 | 5 | Iron scimitar, Iron armour set |
@@ -437,7 +468,7 @@ Defenders are off-hand items that add attack and defence bonuses. Sidegrade sets
 | 25 | Berserker Plate set (+strength, lower defence) |
 | 26 | Orichalcum defender |
 | 27 | Warrior's Ring (+strength) |
-| 28 | Starmetal scimitar (first tiered melee weapon with a special), Starmetal armour set |
+| 28 | Starmetal scimitar, Starmetal armour set |
 | 29 | Starmetal dagger, Starmetal longsword |
 | 30 | Starmetal battleaxe, Starmetal warhammer |
 | 31 | Valor prayer |
@@ -451,7 +482,7 @@ Defenders are off-hand items that add attack and defence bonuses. Sidegrade sets
 | 39 | Wyrmforged defender, Duelist's Plate set (+attack, lower defence) |
 | 40 | Void Blade, Melee cape (cosmetic) |
 
-The Whip at 19 and the Stone Maul at 24 give melee players a special attack before the Starmetal tier.
+Every tiered weapon has its special from Bronze, so these unlocks are new options (different specials, speeds and sidegrade sets), not upgrades.
 
 ### Ranged unlocks
 
@@ -477,7 +508,7 @@ Each ammo tier matches its bow tier. Enchanted bolts are ammo types for any cros
 | 16 | Cobalt throwing knives |
 | 17 | Cobalt crossbow, Cobalt bolts |
 | 18 | Diamond-tipped bolts (10% chance to ignore some Defence) |
-| 19 | Javelins (first ranged special) |
+| 19 | Javelins |
 | 20 | Elder shortbow and longbow, Orichalcum arrows, Basilisk hide armour set |
 | 21 | Orichalcum throwing knives |
 | 22 | Orichalcum crossbow, Orichalcum bolts |
@@ -486,9 +517,9 @@ Each ammo tier matches its bow tier. Enchanted bolts are ammo types for any cros
 | 25 | Armoured Hide set (more defence, lower ranged accuracy) |
 | 26 | Onyx bolts (11% chance to heal 25% of damage dealt) |
 | 27 | Fletcher's Pouch (cape upgrade: +ranged strength, recovers some ammo) |
-| 28 | Starwood shortbow and longbow (Twin Shot special), Starmetal arrows, Starhide armour set |
-| 29 | Starmetal throwing knives (Fan special) |
-| 30 | Starmetal crossbow (Pinning Bolt special), Starmetal bolts |
+| 28 | Starwood shortbow and longbow, Starmetal arrows, Starhide armour set |
+| 29 | Starmetal throwing knives |
+| 30 | Starmetal crossbow, Starmetal bolts |
 | 31 | Precision prayer |
 | 32 | Duskbow |
 | 33 | Tracker's Leathers set (+ranged strength, lower defence) |
@@ -506,14 +537,14 @@ Staffs follow the robe tiers; wands start at tier 3. Tomes are off-hand items th
 
 | Magic level | Unlocks |
 | --- | --- |
-| 1 | Novice staff, Woven robes set, Ember Dart, Arcane Will I |
-| 2 | Root |
+| 1 | Novice staff, Woven robes set, Ember Dart, Root, Arcane Will I |
+| 2 | Thorn Snare |
 | 3 | Ember Bolt |
 | 4 | Wizard Boots (+magic accuracy) |
 | 5 | Apprentice staff, Apprentice robes set |
 | 6 | Ember Blast |
 | 7 | Arcane Will II |
-| 8 | Thorn Snare |
+| 8 | Smoulder |
 | 9 | Spellcaster's Ring (+magic accuracy) |
 | 10 | Adept staff, Adept wand, Adept robes set |
 | 11 | Forbidden Staff, the Forbidden spellbook, Frost Shard |
@@ -547,25 +578,21 @@ Staffs follow the robe tiers; wands start at tier 3. Tomes are off-hand items th
 | 39 | Battlemage Robes set (more melee defence, lower magic accuracy) |
 | 40 | Tempest Staff, Magic cape (cosmetic) |
 
-Magic gets its first special attack late, at 37. It makes up for this with freezes from level 2 and healing spells from 23.
+Staffs have no special attack; magic's tools are freezes (from level 1), healing and area spells. The Eruption and Tempest staffs add specials at 37 and 40.
 
 ### Shared unlocks (combat level)
 
-Shared rewards work for every style, so they come from combat level. Protection prayers and kill streaks are available from the start because PvP doesn't work without them.
+Shared rewards work for every style, so they come from combat level. Every core PvP tool (wards, combo food, brews, combat potions, a boost prayer of each kind, kill streaks) is available from the start, because skill can't be shown with tools you don't have.
 
 | Combat level | Unlocks |
 | --- | --- |
-| 1 | Ward of Blades, Arrows and Spells; main food; Extra Rations, Rebuke and Unbound perks; kill streak rewards |
-| 2 | Stone Skin I |
-| 3 | Combo food; Iron Will perk |
-| 4 | Create-a-class with 2 custom slots |
-| 5 | Brew and restore potions; Mending |
-| 6 | Extra Brew perk |
+| 1 | Ward of Blades, Arrows and Spells; Stone Skin I; main food, combo food, brew and restore potions; combat potions (each life starts boosted); Extra Rations, Rebuke and Unbound perks; kill streak rewards |
+| 2 | Extra Brew perk |
+| 3 | Iron Will and Spell Satchel perks |
+| 4 | Create-a-class with 2 custom slots; Fleet Foot and Quick Hands perks |
+| 5 | Mending |
 | 7 | Stone Skin II |
-| 8 | Combat potions (each life starts boosted); Fleet Foot perk |
-| 9 | Spell Satchel perk |
 | 10 | Endurance |
-| 11 | Quick Hands perk |
 | 12 | Stone Skin III; 3rd custom class slot |
 | 13 | Shadowstep perk |
 | 14 | Sap |
@@ -618,6 +645,9 @@ There are three kinds of challenges. Shared challenges can be done with any styl
 | Guardian Slayer | Kill 10 Summoned Guardians | 1,500 XP |
 | Hat Trick | Earn all three kill streak rewards in one life | 3,000 XP + banner |
 | Tribrid | Kill one enemy each with melee, ranged and magic in a single life | 1,000 XP |
+| Giant Slayer | Kill players 20+ combat levels above you, 25 times | 3,000 XP + title |
+| David | Win a Duel against someone 30+ combat levels above you | 2,500 XP + banner |
+| Untouchable Rookie | Win a match at combat level 10 or below with 10+ kills | 2,000 XP + banner |
 | Hybrid Master | Complete 5 style challenges in each of the three styles | 10,000 XP + title |
 
 ### Melee challenges
@@ -704,8 +734,18 @@ The in-match screen should look like OSRS so PvPers feel at home. The CoD layer 
 
 ### Art direction
 
-- Low-poly, flat-shaded, small textures. It should read like OSRS at a glance and be cheap to produce.
-- Characters: one humanoid rig shared by every character, about 1,000–2,000 triangles, with armour sets as swappable meshes. Gear must be readable from across the screen.
+- Stylised and colourful, still cheap to produce: environments are palette-coloured with soft painted grain,
+  blended terrain, per-map colour scripts (60/30/10 base, secondary, accent) and warm key / cool fill lighting.
+  Metal armour stays faceted; cloth, leather and bodies are smooth-shaded.
+- Characters: one humanoid rig with measured human proportions (Drillis & Contini lengths, ANSUR II breadths and
+  girths; 7.7 heads tall; spec in `data/art/body_proportions.json`, checked on every build) shared by every
+  character, with clavicles, finger chains and toes; the body is one smooth surface that bends at every joint (about
+  8,000 triangles), with armour sets as swappable meshes fitted to it. Weapons are real-world size (at most 1.1x) and
+  held as they really are: grips in the palm, the second hand on two-handed weapons, bows in the left hand, shields
+  strapped to the forearm. Gear must be readable from across the screen.
+- Animation: real technique (HEMA cutting mechanics, archery shot sequence, javelin and knife throws; notes in
+  `docs/animation/reference_notes.md`), about 10-20% bigger than life for the top-down camera, every clip checked
+  (`docs/animation/report.md`).
 - Start with placeholders (coloured capsules and boxes) through the first playable build. Replace them only once combat feels right.
 - Pipeline: model in Blender → export glTF (.glb) → load in the client. Animations needed per weapon type: idle, walk, run, attack, special attack, block, cast, eat, death.
 

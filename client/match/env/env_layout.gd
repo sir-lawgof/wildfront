@@ -7,11 +7,18 @@ extends RefCounted
 
 const MODULES_PATH := "res://data/art/env_modules.json"
 const KIT_BY_MAP := {"frostgate_ruins": "frost", "ember_outpost": "ember", "mirewatch_keep": "mire",
-	"castle_courtyard": "castle"}
+	"castle_courtyard": "castle", "amberhollow": "town", "newkeep_yard": "site", "sunwell_cloister": "shrine"}
+## Decoration density per kit (V5: every 10 x 10 area gets visible clutter). Chance per open tile, and the extra
+## chance on tiles that touch a wall (grass and flowers along wall bases).
+const DECOR_DENSITY := {"frost": 0.08, "ember": 0.09, "mire": 0.1, "castle": 0.1, "town": 0.13, "site": 0.12,
+	"shrine": 0.11}
+const EDGE_DECOR := 0.22
+const OVERHEAD_CHANCE := {"town": 0.35, "site": 0.2, "shrine": 0.15, "castle": 0.15, "ember": 0.15}
+const NEW_KITS := ["town", "site", "shrine"]
 ## Classification thresholds (section 2): lines are 1 wide, 2x2 is a small block, 2xN a rampart, 3x3+ a structure.
 const STRUCTURE_MIN := 3
-const DECOR_CHANCE := 0.045
 const FACE_CHANCE := 0.3
+const FACE_CHANCE_TOWN := 0.5   ## house walls in the new kits carry more windows, lanterns, flower boxes
 const DIRS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 static var _modules: Dictionary = {}
@@ -33,6 +40,7 @@ var team_side: Array = [Vector2.ZERO, Vector2.ZERO]  ## spawn centroids per team
 
 var _occupied: Dictionary = {}
 var _wallish: Dictionary = {}
+var _house_style: Dictionary = {}   ## wall tile -> "wall" | "wallb" | "wallc" (one per connected building)
 
 
 static func modules() -> Dictionary:
@@ -54,6 +62,7 @@ static func build(m: MapGrid, raw_json: Dictionary, capture_radius: int = 1) -> 
 	l._paths()
 	l._ground_layers()
 	l._decor()
+	l._overheads()
 	l._outside()
 	return l
 
@@ -149,6 +158,12 @@ func _classify() -> void:
 				_water_decor(r)
 			"pillar":
 				rects.append({"r": r, "cls": "pillar"})
+			"window":
+				rects.append({"r": r, "cls": "window"})
+				for t in _rect_tiles(r):
+					_wallish[t] = true  # walls next to windows join up with them
+			"low_cover":
+				rects.append({"r": r, "cls": "low_cover"})
 			"wall":
 				if i < 4:
 					continue  # the automatic border ring, handled below
@@ -171,10 +186,42 @@ func _classify() -> void:
 		_wallish[Vector2i(0, y)] = true
 		_wallish[Vector2i(map.w - 1, y)] = true
 	_border()
-	for cls in ["structure", "rampart", "block", "pillar", "line"]:
+	_house_styles()
+	for cls in ["structure", "rampart", "block", "pillar", "line", "window", "low_cover"]:
 		for e in rects:
 			if e["cls"] == cls:
 				call("_" + cls, e["r"])
+
+
+## New kits: each connected group of wall / window tiles (one building) picks a house variant, so facades and
+## rooftop caps vary across the town instead of one colour everywhere. Seeded from the map id; mirrored
+## buildings get the same variant (the seed uses the lower of a tile's index and its mirror's).
+func _house_styles() -> void:
+	if not kit in NEW_KITS or not _has("env_%s_wallb_straight_v1" % kit):
+		return
+	var seen := {}
+	for start in _wallish:
+		var s0: Vector2i = start
+		if seen.has(s0) or s0.x == 0 or s0.y == 0 or s0.x == map.w - 1 or s0.y == map.h - 1:
+			continue
+		var comp: Array = []
+		var q: Array = [s0]
+		seen[s0] = true
+		var key := 1 << 30
+		while not q.is_empty():
+			var c: Vector2i = q.pop_back()
+			comp.append(c)
+			key = mini(key, mini(c.y * map.w + c.x, (map.h - 1 - c.y) * map.w + (map.w - 1 - c.x)))
+			for d in DIRS4:
+				var n: Vector2i = c + d
+				if _wallish.has(n) and not seen.has(n) and n.x > 0 and n.y > 0 and n.x < map.w - 1 and n.y < map.h - 1:
+					seen[n] = true
+					q.append(n)
+		var r := RandomNumberGenerator.new()
+		r.seed = hash(map.id + "/house/%d" % key)
+		var style: String = ["wall", "wallb", "wallc"][r.randi_range(0, 2)]
+		for c in comp:
+			_house_style[c] = style
 
 
 func _claim(tiles: Array) -> Array:
@@ -225,6 +272,11 @@ func _structure(rect: Rect2i) -> void:
 func _block(rect: Rect2i) -> void:
 	var tiles := _claim(_rect_tiles(rect))
 	var r := _rng("bl%s" % rect)
+	var style := _style_for(rect)
+	if style != "wall" and _has("env_%s_block_%s" % [kit, style]):
+		_place("env_%s_block_%s" % [kit, style], rot(90.0 * r.randi_range(0, 3), Vector3(rect.position.x + 1.0, 0.0,
+			rect.position.y + 1.0)), "block", tiles, true)
+		return
 	var n := 0
 	for v in range(1, 10):
 		if _has("env_%s_block_v%d" % [kit, v]):
@@ -278,6 +330,8 @@ func _rampart(rect: Rect2i) -> void:
 
 func _line(rect: Rect2i) -> void:
 	var style := _style_for(rect)
+	if style == "wall":
+		style = str(_house_style.get(rect.position, "wall"))
 	var r := _rng("li%s" % rect)
 	var faces: Array = []
 	for id in modules():
@@ -307,12 +361,12 @@ func _line(rect: Rect2i) -> void:
 		_place(id, rot(ang, tile_center(t)), "wall", [t], true)
 		var aabb: Array = (modules().get(id, {}) as Dictionary).get("aabb", [0, 0, 0, 0, wall_h, 0])
 		wall_h = float(aabb[4])
-		if style != "wall":
+		if not style in ["wall", "wallb", "wallc"]:
 			continue
 		for d in DIRS4:
 			if conn.has(d) or not map.in_bounds(t.x + d.x, t.y + d.y) or not map.walkable_v(t + d):
 				continue
-			if r.randf() < FACE_CHANCE and not faces.is_empty():
+			if r.randf() < (FACE_CHANCE_TOWN if kit in NEW_KITS else FACE_CHANCE) and not faces.is_empty():
 				var fid: String = faces[r.randi_range(0, faces.size() - 1)]
 				var tint := team_of(Vector2(t)) if fid.ends_with("banner") else -1
 				_place(fid, rot(face_angle(d), tile_center(t)), "face", [t], true, tint)
@@ -320,6 +374,108 @@ func _line(rect: Rect2i) -> void:
 			var top := tile_center(t, wall_h)
 			_place("env_common_brazier", rot(0.0, top), "wall_top", [t], false)
 			embers.append(top + Vector3(0, 0.4, 0))
+
+
+## Windows: autotiled like wall lines (straight / end / join from their wall and window neighbours). Movement-only
+## blockers, so role "window" with blocking = false (blocking marks line-of-sight blockers).
+func _window(rect: Rect2i) -> void:
+	var r := _rng("wi%s" % rect)
+	for t in _rect_tiles(rect):
+		if _occupied.has(t):
+			continue
+		_occupied[t] = true
+		var conn: Array[Vector2i] = []
+		for d in DIRS4:
+			if _wallish.has(t + d):
+				conn.append(d)
+		var kind := "join"
+		var ang := 0.0
+		if conn.size() == 2 and conn[0] == -conn[1]:
+			kind = "straight"
+			ang = (0.0 if conn[0].y == 0 else 90.0) + (180.0 if r.randf() < 0.5 else 0.0)
+		elif conn.size() == 1:
+			kind = "end"
+			ang = rad_to_deg(atan2(float(conn[0].y), float(-conn[0].x)))
+		elif conn.is_empty():
+			kind = "straight"
+			ang = 0.0 if rect.size.x >= rect.size.y else 90.0
+		_place("env_%s_window_%s" % [kit, kind], rot(ang, tile_center(t)), "window", [t], false)
+
+
+## Low cover: a landmark piece spanning the whole rectangle when the dressing names a style for it (the wagon),
+## otherwise one seeded prop per tile, turned along the rectangle.
+func _low_cover(rect: Rect2i) -> void:
+	var tiles := _claim(_rect_tiles(rect))
+	if tiles.is_empty():
+		return
+	var r := _rng("lc%s" % rect)
+	var along := 0.0 if rect.size.x >= rect.size.y else 90.0
+	var style := _style_for(rect)
+	var sid := "env_%s_cover_%s_%d" % [kit, style, maxi(rect.size.x, rect.size.y)]
+	if style != "wall" and _has(sid):
+		var c := Vector3(rect.position.x + rect.size.x / 2.0, 0.0, rect.position.y + rect.size.y / 2.0)
+		_place(sid, rot(along + (180.0 if r.randf() < 0.5 else 0.0), c), "low_cover", tiles, false)
+		return
+	var ids: Array = []
+	for id in modules():
+		var s := str(id)
+		if s.begins_with("env_%s_cover_" % kit) and not s.right(1).is_valid_int():
+			ids.append(s)
+	ids.sort()
+	if ids.is_empty():
+		return
+	var pick: String = ids[r.randi_range(0, ids.size() - 1)]
+	for t in tiles:
+		if r.randf() < 0.35:
+			pick = ids[r.randi_range(0, ids.size() - 1)]
+		_place(pick, rot(along + (180.0 if r.randf() < 0.5 else 0.0), tile_center(t)), "low_cover", [t], false)
+
+
+## Overhead dressing (laundry lines, canopy strips, bunting): spans 1-3 walkable tiles between two wall tiles,
+## hung at >= 2.2 so it never hides feet; the occlusion cut-out keeps the local player visible under it.
+func _overheads() -> void:
+	var r := _rng("overhead")
+	var names: Array = []
+	for id in modules():
+		var s := str(id)
+		if s.begins_with("env_%s_overhead_" % kit) and s.ends_with("_1"):
+			names.append(s.trim_suffix("_1"))
+	names.sort()
+	if names.is_empty():
+		return
+	var used := {}
+	for axis in 2:
+		var step := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+		var side := Vector2i(step.y, step.x)
+		for y in range(1, map.h - 1):
+			for x in range(1, map.w - 1):
+				var a := Vector2i(x, y)
+				if map.kind_at(a.x, a.y) != "wall":  # hung between two walls (not pillars or the arcade)
+					continue
+				var span := 0
+				var t := a + step
+				while span < 4 and map.in_bounds(t.x, t.y) and map.walkable_v(t):
+					span += 1
+					t += step
+				if span < 1 or span > 3 or not map.in_bounds(t.x, t.y) or map.kind_at(t.x, t.y) != "wall":
+					continue
+				var tiles: Array = []
+				var bad := false
+				for k in range(1, span + 1):
+					var q := a + step * k
+					tiles.append(q)
+					if spawn_tiles.has(q) or used.has(q) or capture_tiles.has(q):
+						bad = true
+					for d in [-2, -1, 1, 2]:  # space them out along an alley
+						if used.has(q + side * d):
+							bad = true
+				if bad or r.randf() >= float(OVERHEAD_CHANCE.get(kit, 0.25)):
+					continue
+				var base: String = names[r.randi_range(0, names.size() - 1)]
+				var c := (tile_center(a) + tile_center(t)) * 0.5
+				_place("%s_%d" % [base, span], rot(0.0 if axis == 0 else 90.0, c), "overhead", tiles, false)
+				for q in tiles:
+					used[q] = true
 
 
 # ---------------------------------------------------------------- water decoration (inside water tiles only)
@@ -336,6 +492,10 @@ func _water_decor(rect: Rect2i) -> void:
 			if rect.size.x >= 2 and rect.size.y >= 2:
 				var ct := Vector2i(int(c.x), int(c.z))
 				_place("env_castle_water_fountain", rot(0.0, tile_center(ct)), "water_decor", [ct], false)
+		"town":
+			if rect.size.x == 2 and rect.size.y == 2:  # the well: one ring over the whole 2 x 2
+				_place("env_town_water_well", rot(0.0, c), "water_decor", _rect_tiles(rect), false)
+				return
 	for t in _rect_tiles(rect):
 		var edge := false
 		for d in DIRS4:
@@ -360,6 +520,21 @@ func _water_decor(rect: Rect2i) -> void:
 			"castle":
 				if not edge and roll < 0.1:
 					id = "env_castle_water_lily"
+			"town", "site":
+				if not edge and roll < 0.15:
+					id = "env_%s_water_lily" % kit
+			"shrine":
+				var by_statue := false
+				for d in DIRS4:
+					var n2: Vector2i = t + d
+					if map.in_bounds(n2.x, n2.y) and map.blocks_los(n2.x, n2.y) and not _wallish.has(n2):
+						by_statue = true
+				if by_statue and (t.x + t.y) % 2 == 0:
+					id = "env_shrine_water_fountain"
+				elif roll < 0.25:
+					id = "env_shrine_water_petals"
+				elif roll < 0.35:
+					id = "env_shrine_water_lily"
 		if id != "":
 			_place(id, rot(90.0 * r.randi_range(0, 3), tile_center(t)), "water_decor", [t], false)
 
@@ -408,13 +583,16 @@ func _ground_layers() -> void:
 		for x in map.w:
 			if map.blocks_los(x, y):
 				blockers[Vector2i(x, y)] = true
+	var patches := FastNoiseLite.new()  # ground A/B in soft patches (the old checker is gone; the grid option draws tiles)
+	patches.seed = hash(map.id) + 7
+	patches.frequency = 0.16
 	var center := Vector2(map.w / 2.0, map.h / 2.0)
 	for y in map.h:
 		for x in map.w:
 			var t := Vector2i(x, y)
 			if water.has(t):
 				continue
-			var s := "ground_a" if (x + y) % 2 == 0 else "ground_b"
+			var s := "ground_a" if patches.get_noise_2d(x, y) > 0.0 else "ground_b"
 			if noise.get_noise_2d(x, y) > 0.28:
 				s = "detail"
 			if _near(t, blockers, true) and map.walkable(x, y):
@@ -457,11 +635,24 @@ func _decor() -> void:
 	for y in map.h:
 		for x in map.w:
 			var t := Vector2i(x, y)
-			if not map.walkable(x, y) or spawn_tiles.has(t) or capture_tiles.has(t) or path_tiles.has(t) or boardwalk.has(t):
+			if not map.walkable(x, y) or spawn_tiles.has(t) or capture_tiles.has(t) or boardwalk.has(t):
 				continue
-			if r.randf() >= DECOR_CHANCE:
+			var chance: float = DECOR_DENSITY.get(kit, 0.08)
+			if path_tiles.has(t):
+				chance *= 0.3
+			var edge := false
+			for d in DIRS4:
+				if map.blocks_los(x + d.x, y + d.y):
+					edge = true
+			if edge:
+				chance += EDGE_DECOR
+			if r.randf() >= chance:
 				continue
 			var id: String = ids[r.randi_range(0, ids.size() - 1)]
+			if edge and r.randf() < 0.6:  # wall bases: grass and flowers
+				for want in ["grass", "flowers"]:
+					if _has("env_%s_decor_%s" % [kit, want]) and r.randf() < 0.6:
+						id = "env_%s_decor_%s" % [kit, want]
 			var off := Vector3(r.randf_range(-0.12, 0.12), 0.0, r.randf_range(-0.12, 0.12))
 			_place(id, rot(r.randf_range(0.0, 360.0), tile_center(t) + off), "decor", [t], false)
 	for o in map.obelisks:

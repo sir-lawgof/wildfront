@@ -4,6 +4,9 @@ extends RefCounted
 
 const BLOCK_MOVE := 1
 const BLOCK_LOS := 2
+## JSON key -> feature kind. Only "wall" and "pillar" block line of sight.
+const KINDS := {"walls": "wall", "pillars": "pillar", "water": "water", "windows": "window", "low_cover": "low_cover"}
+const LOS_KINDS := ["wall", "pillar"]
 
 ## OSRS checks neighbours in this order: W, E, S, N, SW, SE, NW, NE.
 const DIRS: Array[Vector2i] = [
@@ -17,11 +20,14 @@ var w: int = 0
 var h: int = 0
 var flags: PackedByteArray
 var theme: Dictionary = {}
-## Render info: [{rect: Rect2i, kind: "wall"|"pillar"|"water"}]
+## Render info: [{rect: Rect2i, kind: "wall"|"pillar"|"water"|"window"|"low_cover"}]
+## Movement-only blockers: water, windows (frames, arrow slits, railings, arches: see and shoot through, can't
+## walk through) and low cover (sandbags, crates, carts, counters: same rules). Walls and pillars block both.
 var features: Array = []
 var spawns: Array = [[], []]       ## team 0 / team 1 spawn tiles (Array[Vector2i])
 var ffa_spawns: Array = []
 var obelisks: Array = []           ## Array[Vector2i]
+var _kinds: PackedByteArray        ## lazy per-tile feature kind code (kind_at)
 
 
 static func create_empty(width: int, height: int) -> MapGrid:
@@ -45,12 +51,12 @@ static func from_json(d: Dictionary) -> MapGrid:
 	m._add_rect(Rect2i(0, m.h - 1, m.w, 1), "wall")
 	m._add_rect(Rect2i(0, 1, 1, m.h - 2), "wall")
 	m._add_rect(Rect2i(m.w - 1, 1, 1, m.h - 2), "wall")
-	for kind in ["walls", "pillars", "water"]:
+	for kind in KINDS:
 		for r in d.get(kind, []):
 			var rect := Rect2i(int(r[0]), int(r[1]), 1, 1)
 			if (r as Array).size() >= 4:
 				rect = Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3]))
-			var k: String = {"walls": "wall", "pillars": "pillar", "water": "water"}[kind]
+			var k: String = KINDS[kind]
 			m._add_rect(rect, k)
 			if point:
 				var mr := m._mirror_rect(rect)
@@ -90,13 +96,31 @@ func _mirror_pt(p: Vector2i) -> Vector2i:
 
 func _add_rect(r: Rect2i, kind: String) -> void:
 	var f := BLOCK_MOVE
-	if kind != "water":
+	if kind in LOS_KINDS:
 		f |= BLOCK_LOS
 	for y in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
 			if in_bounds(x, y):
 				flags[y * w + x] |= f
 	features.append({"rect": r, "kind": kind})
+
+
+## Feature kind covering a tile ("" = open floor). The border ring counts as "wall".
+func kind_at(x: int, y: int) -> String:
+	if not in_bounds(x, y):
+		return "wall"
+	if _kinds.is_empty():
+		_kinds.resize(w * h)
+		_kinds.fill(0)
+		var codes := ["", "wall", "pillar", "water", "window", "low_cover"]
+		for f in features:
+			var r: Rect2i = f["rect"]
+			var code := codes.find(str(f["kind"]))
+			for yy in range(r.position.y, r.end.y):
+				for xx in range(r.position.x, r.end.x):
+					if in_bounds(xx, yy):
+						_kinds[yy * w + xx] = code
+	return ["", "wall", "pillar", "water", "window", "low_cover"][_kinds[y * w + x]]
 
 
 func set_blocked(x: int, y: int, los: bool = true) -> void:
@@ -130,7 +154,7 @@ func can_step(a: Vector2i, d: Vector2i) -> bool:
 
 
 ## Line of sight between tile centres. Any LOS-blocking tile strictly between the
-## two endpoints blocks the shot (pillars, walls). Water does not.
+## two endpoints blocks the shot (pillars, walls). Water, windows and low cover do not.
 func has_los(a: Vector2i, b: Vector2i) -> bool:
 	if a == b:
 		return true
@@ -235,3 +259,62 @@ func nearest_walkable(p: Vector2i) -> Vector2i:
 				if walkable_v(q):
 					return q
 	return p
+
+
+## Map validator (data checks for DB.errors): known feature keys, rectangles inside the arena, spawns and
+## objectives on walkable tiles, and every walkable tile reachable from team A's first spawn (no sealed pockets,
+## so every spawn, objective and lane can be reached).
+static func validate(d: Dictionary) -> Array:
+	var errs: Array = []
+	var id := str(d.get("id", "?"))
+	var size: Array = d.get("size", [])
+	if size.size() != 2 or int(size[0]) < 8 or int(size[1]) < 8:
+		return ["map %s: size must be [w, h] (at least 8 x 8)" % id]
+	var mw := int(size[0])
+	var mh := int(size[1])
+	for k in KINDS:
+		for r in d.get(k, []):
+			var a: Array = r
+			var rect := Rect2i(int(a[0]), int(a[1]), 1, 1) if a.size() < 4 else Rect2i(int(a[0]), int(a[1]), int(a[2]), int(a[3]))
+			if rect.size.x < 1 or rect.size.y < 1 or rect.position.x < 1 or rect.position.y < 1 \
+					or rect.end.x > mw - 1 or rect.end.y > mh - 1:
+				errs.append("map %s: %s rect %s is outside the arena (inside the 1-tile border)" % [id, k, a])
+	var m := from_json(d)
+	var points: Array = []
+	for team in 2:
+		if (m.spawns[team] as Array).is_empty():
+			errs.append("map %s: team %d has no spawns" % [id, team])
+		points.append_array(m.spawns[team])
+	points.append_array(m.ffa_spawns)
+	points.append_array(m.obelisks)
+	for p in points:
+		if not m.walkable_v(p):
+			errs.append("map %s: spawn/objective %s is not on a walkable tile" % [id, p])
+	if not errs.is_empty():
+		return errs
+	var start: Vector2i = m.spawns[0][0]
+	var seen := PackedByteArray()
+	seen.resize(m.w * m.h)
+	seen[start.y * m.w + start.x] = 1
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	while head < queue.size():
+		var c := queue[head]
+		head += 1
+		for dv in DIRS:
+			if m.can_step(c, dv):
+				var n := c + dv
+				if seen[n.y * m.w + n.x] == 0:
+					seen[n.y * m.w + n.x] = 1
+					queue.append(n)
+	var pockets := 0
+	var first := Vector2i(-1, -1)
+	for y in m.h:
+		for x in m.w:
+			if m.walkable(x, y) and seen[y * m.w + x] == 0:
+				pockets += 1
+				if first.x < 0:
+					first = Vector2i(x, y)
+	if pockets > 0:
+		errs.append("map %s: %d walkable tiles can't be reached from the spawns (first at %s)" % [id, pockets, first])
+	return errs

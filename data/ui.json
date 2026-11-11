@@ -1,0 +1,82 @@
+{
+	"_doc": "UI layout numbers and colours (docs/UI_OVERHAUL.md section 5). Sizes are in logical pixels at the 1600x900 base resolution; the window stretch and the UI scale setting multiply them. Read by client/ui/kit/ui_style.gd.",
+	"colors": {
+		"gold": "#ff981f",
+		"yellow": "#ffff00",
+		"cream": "#e8dcc0",
+		"dim": "#9a8c72",
+		"white": "#ffffff",
+		"orange_item": "#ff9040",
+		"spell": "#40ff60",
+		"ally": "#4aa3ff",
+		"enemy": "#ff4040",
+		"ally_cb": "#3a8fff",
+		"enemy_cb": "#ff9a1f",
+		"self": "#ffff00",
+		"good": "#7fd07f",
+		"bad": "#ff6050",
+		"chat_game": "#1a1208",
+		"chat_team": "#0a2aa8",
+		"chat_enemy": "#a00000",
+		"chat_system": "#a01010",
+		"chat_quick": "#005a20",
+		"chat_name": "#000000",
+		"orb_hp": "#c81e1e",
+		"orb_prayer": "#2fb8c8",
+		"orb_run": "#d8b020",
+		"orb_spec": "#2fa86a",
+		"melee": "#e04a3a",
+		"ranged": "#4fbf4f",
+		"magic": "#4f8fff",
+		"combat": "#ffd23f",
+		"split": "#e8dcc0"
+	},
+	"font": {
+		"pixel": "res://assets/fonts/PixelifySans.ttf",
+		"min_pixel_size": 14,
+		"base": 16,
+		"small": 14,
+		"title": 28,
+		"huge": 64
+	},
+	"side_panel": {
+		"width": 252,
+		"height": 420,
+		"tab_size": 36,
+		"margin": 8,
+		"inv_slot": [52, 46],
+		"equip_slot": [46, 46],
+		"prayer_slot": [40, 40],
+		"spell_slot": [52, 48]
+	},
+	"minimap": {
+		"diameter": 196,
+		"view_tiles": 46,
+		"margin": 10,
+		"orb_size": 42,
+		"orb_plate": [40, 22]
+	},
+	"chat": {
+		"width": 500,
+		"height": 176,
+		"history": 200
+	},
+	"killfeed": {
+		"width": 440,
+		"rows": 6,
+		"seconds": 8.0
+	},
+	"world": {
+		"name_size": 15,
+		"hp_bar": [40, 6],
+		"overhead_icon": 26,
+		"status_icon": 18,
+		"splat_size": 28,
+		"stack_gap": 2
+	},
+	"tooltip_delay_s": 0.25,
+	"anim_s": 0.12,
+	"window": {
+		"min_margin": 16
+	}
+}

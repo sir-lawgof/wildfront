@@ -98,6 +98,15 @@ func on_kill(killer: Fighter, victim: Fighter) -> void:
 
 
 func on_death(victim: Fighter) -> void:
+	# The engagement ends when either fighter dies, so a partner who respawns inside the window doesn't lock the
+	# survivor out of new fights again (the lock used to check only whether the partner was alive).
+	if victim.engaged_with != -1:
+		var partner := sim.get_fighter(victim.engaged_with)
+		if partner != null and partner.engaged_with == victim.id:
+			partner.engaged_with = -1
+			partner.engaged_until = 0
+		victim.engaged_with = -1
+		victim.engaged_until = 0
 	if is_rounds():
 		victim.out_of_round = true
 	elif respawns():

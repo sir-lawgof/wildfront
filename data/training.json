@@ -1,5 +1,5 @@
 {
-  "_doc": "Proving Grounds (U1, docs/COMMUNITY_UPDATES.md). Drills teach one mechanic each against scripted bots (server/bot_brain.gd config); exams are duels against the instructor. Bot config keys: mode (fight, cycle, flee, freezer, telegraph, passive), reaction_ticks, prayer_accuracy (0-1), pray (bool), eat_hp, eat_delay (ticks it waits after eating before attacking), fake_switch_chance (0-1), spec_hp (target HP at or below which it specs), spec_chance (0-1), attack_range (tiles, 0 = weapon range), damage_mult, cycle_every (attacks per style in 'cycle'), telegraph_ticks, walk (bool). Kits: 'bracket' + kit key (melee/ranged/magic/hybrid), or 'player' for the player's selected class mapped into the bracket. xp is split evenly across the three styles and granted on the first pass only.",
+  "_doc": "Proving Grounds (U1, docs/COMMUNITY_UPDATES.md). Drills teach one mechanic each against scripted bots (server/bot_brain.gd config); exams are duels against the instructor. Bot config keys: mode (fight, cycle, flee, freezer, telegraph, passive), reaction_ticks, prayer_accuracy (0-1), pray (bool), eat_hp, eat_delay (ticks it waits after eating before attacking), fake_switch_chance (0-1), spec_hp (target HP at or below which it specs), spec_chance (0-1), attack_range (tiles, 0 = weapon range), damage_mult, cycle_every (attacks per style in 'cycle'), telegraph_ticks, walk (bool), plus any data/bots.json skill_curve key (the exam bots pin the skill-model habits to the values they were tuned with, so the Graduation tuning still holds). Kits: 'bracket' + kit key (melee/ranged/magic/hybrid), or 'player' for the player's selected class mapped into the bracket. xp is split evenly across the three styles and granted on the first pass only.",
   "map": "castle_courtyard",
   "instructor": {
     "name": "Drillmaster Varn",
@@ -65,7 +65,8 @@
       "desc": "A fair fight against Drillmaster Varn. If you passed the drills, you can win this. First to 2 rounds.",
       "player_kit": {"bracket": "warlord", "kit": "hybrid"},
       "bot": {"name": "Drillmaster Varn", "instructor": true, "kit": {"bracket": "warlord", "kit": "hybrid"},
-        "config": {"mode": "fight", "skill": 0.5, "reaction_ticks": 4, "prayer_accuracy": 0.4, "eat_hp": 28, "eat_delay": 5, "fake_switch_chance": 0.0, "spec_hp": 40, "spec_chance": 0.2, "attack_range": 6}},
+        "config": {"mode": "fight", "skill": 0.5, "reaction_ticks": 3, "prayer_accuracy": 0.7, "eat_hp": 28, "eat_delay": 5, "fake_switch_chance": 0.0, "spec_hp": 40, "spec_chance": 0.2, "attack_range": 6,
+          "switch_cooldown": 3, "punish_reaction": 0, "split_switch_chance": 0, "eat_hesitation": 0, "smart_switch": 0.6}},
       "rounds_to_win": 2, "xp": 600, "reward": ""
     },
     {
@@ -73,7 +74,8 @@
       "desc": "Varn fights like a seasoned PvPer: fast wards, fake switches, sharp specs. Meant for players who are already PvP-ready.",
       "player_kit": {"bracket": "warlord", "kit": "hybrid"},
       "bot": {"name": "Drillmaster Varn", "instructor": true, "kit": {"bracket": "warlord", "kit": "hybrid"},
-        "config": {"mode": "fight", "skill": 0.95, "reaction_ticks": 1, "prayer_accuracy": 0.95, "eat_hp": 45, "eat_delay": 0, "fake_switch_chance": 0.35, "spec_hp": 60, "spec_chance": 0.9, "attack_range": 0}},
+        "config": {"mode": "fight", "skill": 0.95, "reaction_ticks": 1, "prayer_accuracy": 0.95, "eat_hp": 45, "eat_delay": 0, "fake_switch_chance": 0.35, "spec_hp": 60, "spec_chance": 0.9, "attack_range": 0,
+          "switch_cooldown": 3, "smart_eat": 0, "combo_chance": 0, "spec_frozen_chance": 0, "spec_hold_warded": 0, "frozen_switch_chance": 0, "los_retreat_chance": 0}},
       "rounds_to_win": 2, "xp": 1000, "reward": "cape_trim:instructor"
     }
   ],

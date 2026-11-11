@@ -80,6 +80,11 @@ func test_walkable_tiles_only_get_flat_decor() -> void:
 					check(layout.water.has(tile), "%s: %s is inside water" % [m.id, p["id"]])
 					check(box.end.y <= 0.6, "%s: %s is under 0.6 tall" % [m.id, p["id"]])
 					continue
+				if role in ["window", "low_cover"]:
+					continue  # movement-only blockers: test_movement_blockers_match_their_tiles
+				if role == "overhead":  # laundry lines, canopy strips: hung above head height, never hide feet
+					check(box.position.y >= 2.1, "%s: %s hangs above head height (min y %.2f)" % [m.id, p["id"], box.position.y])
+					continue
 				if role == "wall_top":
 					check(not m.walkable_v(tile), "%s: %s sits on a wall tile" % [m.id, p["id"]])
 					continue
@@ -114,3 +119,37 @@ func test_dressing_is_deterministic() -> void:
 		if a.placements[i]["id"] != b.placements[i]["id"] or a.placements[i]["xf"] != b.placements[i]["xf"]:
 			same = false
 	check(same, "same pieces in the same places")
+
+
+## V6 map features: windows and low cover get pieces on exactly their tiles, stay inside them, and low cover stays
+## low (under 1.0) so it reads as "shoot over it". Windows are a low sill with slim posts (checked by eye in the
+## screenshots), never a full-height solid block.
+func test_movement_blockers_match_their_tiles() -> void:
+	for l in _layouts():
+		var layout: EnvLayout = l
+		var m := layout.map
+		var want := {}
+		for y in m.h:
+			for x in m.w:
+				var k := m.kind_at(x, y)
+				if k in ["window", "low_cover"]:
+					want[Vector2i(x, y)] = k
+		var covered := {}
+		for p in layout.placements:
+			var role := str(p["role"])
+			if not role in ["window", "low_cover"]:
+				continue
+			var box := EnvLayout.world_aabb(p)
+			var lo := Vector2(1e9, 1e9)
+			var hi := Vector2(-1e9, -1e9)
+			for t in p["tiles"]:
+				covered[t] = true
+				check(want.get(t, "") == role, "%s: %s sits on a %s tile %s" % [m.id, p["id"], role, t])
+				lo = Vector2(minf(lo.x, t.x), minf(lo.y, t.y))
+				hi = Vector2(maxf(hi.x, t.x + 1), maxf(hi.y, t.y + 1))
+			check(box.position.x >= lo.x - OVERHANG and box.position.z >= lo.y - OVERHANG and box.end.x <= hi.x + OVERHANG
+				and box.end.z <= hi.y + OVERHANG, "%s: %s stays on its tiles (bounds %s)" % [m.id, p["id"], box])
+			if role == "low_cover":
+				check(box.end.y <= 1.0, "%s: low cover %s is under 1.0 tall (%.2f)" % [m.id, p["id"], box.end.y])
+		for t in want:
+			check(covered.has(t), "%s: %s tile %s has no piece" % [m.id, want[t], t])

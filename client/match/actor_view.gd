@@ -1,8 +1,8 @@
 class_name ActorView
 extends Node3D
 ## Placeholder low-poly character built from primitives. Gear is readable at a glance
-## (GDD 4/10): body colour = armour type and tier, weapon shape = weapon type, and the
-## overhead prayer icon floats above the head. Smooths movement between ticks.
+## (GDD 4/10): body colour = armour type and tier, weapon shape = weapon type. Overheads, names, HP
+## bars and hitsplats are drawn by the HUD's WorldOverlay. Smooths movement between ticks.
 
 var fid: int = 0
 var team: int = 0
@@ -19,14 +19,8 @@ var _offhand_node: Node3D
 var _cape_node: Node3D
 var _helm_node: Node3D
 var _ring_mat: StandardMaterial3D
-var _overhead: Sprite3D
-var _name_lbl: Label3D
-var _hp_bg: Sprite3D
-var _hp_fg: Sprite3D
 var _ice: MeshInstance3D
 var _shield_bubble: MeshInstance3D
-var _splats: Array = []
-var _splat_slot: int = 0
 var _attack_anim: float = 0.0
 var _attack_style: String = ""
 var _death_anim: float = -1.0
@@ -34,11 +28,10 @@ var _facing: float = 0.0
 var _face_target: Vector3 = Vector3.INF
 var _walk_phase: float = 0.0
 var _last_pos: Vector3
-var _model: CharacterModel        ## generated rigid-segment character (ASSETS.md); null -> primitive fallback
+var _model: CharacterModel        ## generated character (ASSETS.md, lean body V1); null -> primitive fallback
 var _dead_time: float = -1.0
 
 const SKIN := Color("d9a679")
-const HP_W := 60
 
 
 func setup(info: Dictionary, my_team: int, me: bool, ffa: bool) -> void:
@@ -52,6 +45,7 @@ func setup(info: Dictionary, my_team: int, me: bool, ffa: bool) -> void:
 		_build_guardian()
 	elif CharacterModel.available():
 		_model = CharacterModel.new()
+		_model.hair_variant = posmod(hash(str(info.get("name", fid))), 3)  # seeded per player
 		_rig.add_child(_model)
 		_model.set_team_color(UITheme.team_color(team, my_team, ffa))
 	else:
@@ -70,29 +64,7 @@ func setup(info: Dictionary, my_team: int, me: bool, ffa: bool) -> void:
 	_ring_mat.albedo_color = Color("ffd23f") if me else UITheme.team_color(team, my_team, ffa)
 	ring.material_override = _ring_mat
 	add_child(ring)
-	# Name, HP bar and overhead icon.
-	_name_lbl = Label3D.new()
-	_name_lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_name_lbl.text = str(info["name"]) + (" [BOT]" if bool(info.get("bot", false)) else "")
-	_name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_name_lbl.no_depth_test = true
-	_name_lbl.font_size = 34
-	_name_lbl.outline_size = 8
-	_name_lbl.modulate = Color("ffff00") if me else UITheme.team_color(team, my_team, ffa).lightened(0.35)
-	_name_lbl.position.y = 2.55 if not is_npc else 3.2
-	_name_lbl.pixel_size = 0.006
-	add_child(_name_lbl)
-	_hp_bg = _bar_sprite(Color("c01818"), 0)
-	_hp_fg = _bar_sprite(Color("18c018"), 1)
-	_overhead = Sprite3D.new()
-	_overhead.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_overhead.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_overhead.no_depth_test = true
-	_overhead.pixel_size = 0.022
-	_overhead.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	_overhead.position.y = 3.05 if not is_npc else 3.7
-	_overhead.render_priority = 5
-	add_child(_overhead)
+	# Name, HP bar, overhead icons and hitsplats are drawn by the HUD (WorldOverlay) in screen space.
 	_ice = MeshInstance3D.new()
 	_ice.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var bm := BoxMesh.new()
@@ -125,23 +97,9 @@ func setup(info: Dictionary, my_team: int, me: bool, ffa: bool) -> void:
 	_last_pos = position
 
 
-func _bar_sprite(c: Color, prio: int) -> Sprite3D:
-	var s := Sprite3D.new()
-	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	s.texture = Icons.white()
-	s.region_enabled = true
-	s.region_rect = Rect2(0, 0, HP_W, 7)
-	s.centered = false
-	s.offset = Vector2(-HP_W / 2.0, 0)
-	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	s.no_depth_test = true
-	s.modulate = c
-	s.pixel_size = 0.012
-	s.render_priority = prio + 2
-	s.position.y = 2.3 if not is_npc else 3.0
-	s.visible = false
-	add_child(s)
-	return s
+## Height above the feet where the overhead stack starts (head top).
+func head_height() -> float:
+	return 3.0 if is_npc else 2.2
 
 
 func _mat(c: Color, metal: float = 0.0) -> StandardMaterial3D:
@@ -429,8 +387,6 @@ func apply(info: Dictionary) -> void:
 	if not is_npc and (info.get("eq", {}) != _eq or str(info.get("kit", "")) != _kit):
 		_kit = str(info.get("kit", ""))
 		_apply_gear(info["eq"])
-	var ovh := str(info.get("ovh", ""))
-	_overhead.texture = Icons.overhead(ovh) if ovh != "" else null
 	_ice.visible = bool(info.get("frozen", false)) and not bool(info.get("dead", false))
 	if _model != null:
 		# Tiles covered this tick -> tiles per second (walk = 1 tile/tick, run = 2).
@@ -455,12 +411,6 @@ func apply(info: Dictionary) -> void:
 		_rig.position = Vector3.ZERO
 		visible = true
 		position = _trail[-1]
-	var hp := int(info.get("hp", 99))
-	var mx := maxi(1, int(info.get("max_hp", 99)))
-	var show_bar := hp < mx and not dead
-	_hp_bg.visible = show_bar
-	_hp_fg.visible = show_bar
-	_hp_fg.region_rect = Rect2(0, 0, maxf(0.0, HP_W * clampf(float(hp) / mx, 0.0, 1.0)), 7)
 	var tgt := int(info.get("target", -1))
 	if tgt == -1:
 		_face_target = Vector3.INF
@@ -476,10 +426,13 @@ func play_attack(style: String, target_pos: Vector3, spec: bool = false, spell: 
 	_face_target = target_pos
 	if _model != null:
 		var cast := ""
+		var family := ""
 		if style == "magic":
-			cast = "area" if spell != "" and int((DB.spells.get(spell, {}) as Dictionary).get("area", 0)) > 1 else "projectile"
-		var info := _model.attack_clip(spec, cast)
-		return _model.play_action(str(info.get("clip", "attack_stab")))
+			var sp: Dictionary = DB.spells.get(spell, {})
+			cast = "area" if spell != "" and int(sp.get("area", 0)) > 1 else "projectile"
+			family = str(sp.get("family", ""))
+		var info := _model.attack_clip(spec, cast, family)
+		return _model.play_action(str(info.get("clip", "attack_punch")), 1.0, cast != "")
 	_attack_anim = 1.0
 	_attack_style = style
 	return 0.0
@@ -491,53 +444,18 @@ func play_action(clip: String) -> void:
 		_model.play_action(clip)
 
 
+## A hit that was blocked: a shield-bearer raises the shield toward it (visual only).
+func play_block() -> void:
+	if _model != null and not bool(pub.get("dead", false)):
+		_model.play_block()
+
+
 func hit_flash() -> void:
 	if _model != null:
 		_model.flash(0.5)
 
 
-func add_splat(amount: int, kind: String) -> void:
-	var root := Node3D.new()
-	var offsets := [Vector2(0, 0), Vector2(-0.35, 0.3), Vector2(0.35, 0.3), Vector2(0, 0.6)]
-	var o: Vector2 = offsets[_splat_slot % offsets.size()]
-	_splat_slot += 1
-	root.position = Vector3(o.x, 1.2 + o.y, 0)
-	var spr := Sprite3D.new()
-	spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	spr.texture = Icons.splat(kind)
-	spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	spr.no_depth_test = true
-	spr.pixel_size = 0.024
-	spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	spr.render_priority = 10
-	root.add_child(spr)
-	var lbl := Label3D.new()
-	lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lbl.text = str(amount)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	lbl.font_size = 40
-	lbl.outline_size = 10
-	lbl.pixel_size = 0.008
-	lbl.render_priority = 11
-	lbl.outline_render_priority = 10
-	root.add_child(lbl)
-	add_child(root)
-	_splats.append({"node": root, "t": 0.0})
-
-
 func _process(delta: float) -> void:
-	# Hitsplats: hold then fade (OSRS style, they don't fly away).
-	for s in _splats.duplicate():
-		s["t"] = float(s["t"]) + delta
-		var nd: Node3D = s["node"]
-		if float(s["t"]) > 1.1:
-			nd.queue_free()
-			_splats.erase(s)
-		elif float(s["t"]) > 0.8:
-			nd.scale = Vector3.ONE * (1.0 - (float(s["t"]) - 0.8) / 0.3)
-	if _splats.is_empty():
-		_splat_slot = 0
 	if _dead_time >= 0.0:
 		_dead_time += delta
 		if _dead_time > 3.0:

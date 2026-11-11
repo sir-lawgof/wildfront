@@ -113,8 +113,26 @@ func _shoot_map(id: String, placeholder: bool) -> void:
 	var panels: Array = []
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = maxf(m.w, m.h) * 0.62
-	cam.look_at_from_position(c + Vector3(0, 120, 0.01), c, Vector3.UP)
-	panels.append(await _grab())
+	cam.look_at_from_position(c + Vector3(0, 45, 0.01), c, Vector3.UP)
+	# The top-down overview is taken without fog (from 120 tiles up the fog would wash it out) and also saved as
+	# the Play screen thumbnail (assets/ui/maps/<id>.png).
+	var envs := wv.find_children("*", "WorldEnvironment", true, false)
+	var fog_was := false
+	if not envs.is_empty():
+		fog_was = (envs[0] as WorldEnvironment).environment.fog_enabled
+		(envs[0] as WorldEnvironment).environment.fog_enabled = false
+	var top := await _grab()
+	panels.append(top)
+	if not envs.is_empty():
+		(envs[0] as WorldEnvironment).environment.fog_enabled = fog_was
+	if not placeholder:
+		cam.size = maxf(m.w, m.h) * 1.02
+		var big := await _grab()
+		var side := mini(W, H)
+		var thumb := big.get_region(Rect2i((W - side) / 2, 0, side, side))
+		thumb.resize(256, 256, Image.INTERPOLATE_LANCZOS)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/ui/maps"))
+		thumb.save_png(ProjectSettings.globalize_path("res://assets/ui/maps/%s.png" % id))
 	var a := float(m.spawns[0][0].x) + 0.5 if not (m.spawns[0] as Array).is_empty() else c.x
 	var b := float(m.spawns[0][0].y) + 0.5 if not (m.spawns[0] as Array).is_empty() else c.z
 	panels.append(await _view(Vector3(a, 0, b), 0.0, PITCH, DIST))

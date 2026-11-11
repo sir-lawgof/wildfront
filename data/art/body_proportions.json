@@ -1,0 +1,65 @@
+{
+ "_doc": "Body proportion spec (docs/PROPORTIONS_AND_WEAPON_ANIMATION.md section 2). Every value is a fraction of total height H (H = 1.84 tiles, read as 1.84 m). art/blender/lib/rig.py builds the skeleton from it; tools/check_proportions.py measures the built body and skeleton against it and fails the build outside 'tol' (also a fraction of H, or of the value for 'rel' tolerances). Lengths: Drillis & Contini (1966) proportionality constants. Widths, depths and girths: ANSUR II (US Army 2012) male means divided by mean stature (1756 mm), recalled from the published summary statistics, NOT re-checked against the dataset (approximate: tolerances are wide on purpose), nudged toward the athletic side (upper shoulders, chest and limb girth; lower waist) within the normal range.",
+ "H": 1.84,
+ "landmarks": {
+  "_doc": "Heights above the ground (fraction of H).",
+  "crown":        {"v": 1.000, "tol": 0.004, "src": "definition"},
+  "chin":         {"v": 0.870, "tol": 0.010, "src": "Drillis & Contini"},
+  "shoulder":     {"v": 0.818, "tol": 0.010, "src": "Drillis & Contini (shoulder joint)"},
+  "elbow":        {"v": 0.630, "tol": 0.010, "src": "Drillis & Contini"},
+  "hip":          {"v": 0.530, "tol": 0.012, "src": "Drillis & Contini (greater trochanter ~0.53; hip joint)"},
+  "wrist":        {"v": 0.485, "tol": 0.010, "src": "Drillis & Contini"},
+  "crotch":       {"v": 0.475, "tol": 0.025, "src": "ANSUR II crotch height ~0.47"},
+  "fingertip":    {"v": 0.377, "tol": 0.012, "src": "Drillis & Contini"},
+  "knee":         {"v": 0.285, "tol": 0.010, "src": "Drillis & Contini"},
+  "ankle":        {"v": 0.039, "tol": 0.008, "src": "Drillis & Contini"}
+ },
+ "segments": {
+  "_doc": "Lengths along the bones / mesh (fraction of H).",
+  "upper_arm":    {"v": 0.186, "tol": 0.008, "src": "Drillis & Contini"},
+  "forearm":      {"v": 0.146, "tol": 0.008, "src": "Drillis & Contini"},
+  "hand":         {"v": 0.108, "tol": 0.008, "src": "Drillis & Contini; ANSUR II hand length 0.110"},
+  "palm":         {"v": 0.060, "tol": 0.006, "src": "task doc section 2"},
+  "fingers":      {"v": 0.046, "tol": 0.006, "src": "task doc section 2 (middle finger)"},
+  "thigh":        {"v": 0.245, "tol": 0.010, "src": "Drillis & Contini"},
+  "shank":        {"v": 0.246, "tol": 0.010, "src": "Drillis & Contini"},
+  "foot":         {"v": 0.152, "tol": 0.008, "src": "Drillis & Contini; ANSUR II foot length 0.154"},
+  "head":         {"v": 0.130, "tol": 0.006, "src": "Drillis & Contini (chin to crown; 7.7 heads)"},
+  "neck":         {"v": 0.052, "tol": 0.012, "src": "chin 0.870 minus neck base ~0.80 (C7)"}
+ },
+ "widths": {
+  "_doc": "Outer breadths of the body surface (fraction of H).",
+  "shoulders":    {"v": 0.275, "tol": 0.015, "src": "between Drillis 0.259 and ANSUR II bideltoid 0.290; athletic"},
+  "chest":        {"v": 0.190, "tol": 0.015, "src": "ANSUR II chest breadth ~0.189"},
+  "waist":        {"v": 0.165, "tol": 0.015, "src": "ANSUR II waist breadth ~0.175; athletic lower"},
+  "hips":         {"v": 0.192, "tol": 0.012, "src": "Drillis 0.191; ANSUR II hip breadth ~0.197"},
+  "head":         {"v": 0.086, "tol": 0.006, "src": "ANSUR II head breadth ~0.088"},
+  "hand":         {"v": 0.050, "tol": 0.006, "src": "ANSUR II hand breadth ~0.051"},
+  "foot":         {"v": 0.056, "tol": 0.008, "src": "ANSUR II foot breadth ~0.058"}
+ },
+ "depths": {
+  "_doc": "Front-to-back depth of the body surface (fraction of H).",
+  "chest":        {"v": 0.138, "tol": 0.012, "src": "ANSUR II chest depth ~0.145; athletic"},
+  "waist":        {"v": 0.118, "tol": 0.012, "src": "ANSUR II waist depth ~0.14 includes the belly; athletic lower"},
+  "hips":         {"v": 0.132, "tol": 0.012, "src": "ANSUR II buttock depth ~0.14"},
+  "head":         {"v": 0.108, "tol": 0.008, "src": "ANSUR II head length ~0.112"}
+ },
+ "girths": {
+  "_doc": "Circumferences of the body surface (fraction of H), measured as the convex hull of a horizontal slice. 'rel' tolerance = fraction of the value.",
+  "neck":         {"v": 0.222, "rel": 0.12, "src": "ANSUR II neck circumference ~0.227"},
+  "upper_arm":    {"v": 0.186, "rel": 0.12, "src": "ANSUR II biceps circumference (relaxed ~0.19, flexed 0.204)"},
+  "forearm":      {"v": 0.165, "rel": 0.12, "src": "ANSUR II forearm circumference ~0.171"},
+  "wrist":        {"v": 0.099, "rel": 0.14, "src": "ANSUR II wrist circumference ~0.100"},
+  "thigh":        {"v": 0.345, "rel": 0.12, "src": "ANSUR II thigh circumference ~0.353"},
+  "knee":         {"v": 0.215, "rel": 0.12, "src": "ANSUR II knee circumference ~0.219"},
+  "calf":         {"v": 0.220, "rel": 0.12, "src": "ANSUR II calf circumference ~0.223"},
+  "ankle":        {"v": 0.128, "rel": 0.14, "src": "ANSUR II ankle circumference ~0.131"}
+ },
+ "joints": {
+  "_doc": "Horizontal joint placement (fraction of H) that the ratios above don't fix.",
+  "shoulder_x":   {"v": 0.104, "src": "biacromial ~0.226 / 2, joint centre a little inside the acromion"},
+  "hip_x":        {"v": 0.049, "src": "hip joint centres ~0.09 m apart each side of the midline"},
+  "elbow_x":      {"v": 0.112, "src": "carrying angle: forearm angles out ~10 degrees"},
+  "wrist_x":      {"v": 0.123, "src": "carrying angle; hands clear the hips"}
+ }
+}

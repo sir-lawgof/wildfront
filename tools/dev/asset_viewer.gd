@@ -285,6 +285,17 @@ func _run_shots(args: PackedStringArray) -> void:
 	var ids := _arg(args, "--shots").split(",", false)
 	var anims := _arg(args, "--anims")
 	var loadout := _arg(args, "--loadout")
+	if "--chart" in args:
+		await _shoot_proportion_chart(_arg(args, "--loadout"))
+	if "--strips" in args:
+		var want := _arg(args, "--strips")
+		var names: Array = []
+		if want == "all":
+			names = (CharacterModel.anim_sets().get("clips", {}) as Dictionary).keys()
+			names.sort()
+		else:
+			names = Array(want.split(",", false))
+		await _shoot_clip_sheets(names)
 	for id in ids:
 		await _shoot_asset(id)
 		if "--sheet" in args:
@@ -456,6 +467,214 @@ func _shoot_anim_strip(clip: String, loadout: String) -> void:
 		frames.append(await _grab())
 	var fname := "anim_%s%s.png" % [clip, ("_" + loadout.replace(":", "")) if loadout != "" else ""]
 	_save(_row(frames, 256, 256), fname)
+
+
+## Proportion chart (PROPORTIONS_AND_WEAPON_ANIMATION.md P1): orthographic front, side and back views with the
+## target landmark heights from data/art/body_proportions.json drawn as lines (red = shoulder/elbow/wrist/
+## fingertip, blue = hip/crotch/knee/ankle, green = crown/chin), and head-height bands on a ruler at the side.
+func _shoot_proportion_chart(loadout: String) -> void:
+	show_subject("char:" + loadout if loadout != "" else "base_body")
+	var spec: Dictionary = CharacterModel._json("res://data/art/body_proportions.json")
+	var h := float(spec.get("H", 1.84))
+	var lines := Node3D.new()
+	world.add_child(lines)
+	var colors := {"crown": Color(0.1, 0.7, 0.2), "chin": Color(0.1, 0.7, 0.2), "shoulder": Color(0.85, 0.1, 0.1),
+		"elbow": Color(0.85, 0.1, 0.1), "wrist": Color(0.85, 0.1, 0.1), "fingertip": Color(0.85, 0.1, 0.1),
+		"hip": Color(0.1, 0.3, 0.9), "crotch": Color(0.1, 0.3, 0.9), "knee": Color(0.1, 0.3, 0.9),
+		"ankle": Color(0.1, 0.3, 0.9)}
+	var lm: Dictionary = spec.get("landmarks", {})
+	for k in lm:
+		if str(k).begins_with("_") or not colors.has(k):
+			continue
+		var y := float((lm[k] as Dictionary)["v"]) * h
+		lines.add_child(_chart_bar(Vector3(0, y, 0), Vector3(1.4, 0.004, 1.4), colors[k], true))
+	var head := float(((spec.get("segments", {}) as Dictionary).get("head", {}) as Dictionary).get("v", 0.13)) * h
+	var i := 0
+	var top := h
+	while top > 0.0:
+		var c := Color(0.15, 0.15, 0.15) if i % 2 == 0 else Color(0.85, 0.85, 0.85)
+		var hh := minf(head, top)
+		lines.add_child(_chart_bar(Vector3(0.62, top - hh / 2, 0.62), Vector3(0.05, hh, 0.05), c, false))
+		top -= head
+		i += 1
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 2.05
+	vp.size = Vector2i(PANEL, PANEL * 3 / 2)
+	var imgs: Array = []
+	for yaw in [0.0, 90.0, 180.0]:
+		var yr := deg_to_rad(yaw)
+		var c3 := Vector3(0, h / 2, 0)
+		cam.look_at_from_position(c3 + Vector3(sin(yr), 0, cos(yr)) * 6.0, c3, Vector3.UP)
+		imgs.append(await _grab())
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	lines.queue_free()
+	_save(_row(imgs, PANEL, PANEL * 3 / 2), "proportion_chart%s.png" % (("_" + loadout.replace(":", "")) if loadout != "" else ""))
+
+
+func _chart_bar(pos: Vector3, size: Vector3, c: Color, see_through: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.no_depth_test = see_through
+	mi.material_override = m
+	mi.position = pos
+	return mi
+
+
+## Key-frame sheets (PROPORTIONS_AND_WEAPON_ANIMATION.md section 6): rows = front, right side, top and the in-game
+## camera; 8 frames across the clip including the impact frame (yellow frame); the weapon tip's path over the whole
+## clip drawn as a red ghost line. Saved to art/previews/anim/<clip>.png.
+const STRIP := 192
+
+
+func _shoot_clip_sheets(names: Array) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir.path_join("anim")))
+	for n in names:
+		await _shoot_clip_sheet(str(n))
+
+
+func _loadout_for_clip(clip: String) -> Array:
+	var sets: Dictionary = CharacterModel.anim_sets().get("sets", {})
+	var found := ""
+	for k in sets:
+		var e: Dictionary = sets[k]
+		var names: Array = [str(e.get("idle", "")), str(e.get("walk", "")), str(e.get("run", ""))]
+		for key in ["attack", "spec"]:
+			if e.has(key):
+				names.append(str((e[key] as Dictionary).get("clip", "")))
+		var casts: Dictionary = e.get("casts", {})
+		for ck in casts:
+			var cv: Dictionary = casts[ck]
+			if cv.has("clip"):
+				names.append(str(cv["clip"]))
+			else:
+				for f in cv:
+					names.append(str((cv[f] as Dictionary).get("clip", "")))
+		if clip in names:
+			found = str(k)
+			break
+	var out: Array = []
+	if found != "" and found != "unarmed":
+		out.append(_item_for(func(it: Dictionary) -> bool: return str(it.get("id", "")) == found or str(it.get("weapon_type", "")) == found))
+	if clip.begins_with("shield") or clip == "block":
+		out.append(_item_for(func(it: Dictionary) -> bool: return str(CharacterModel.visual(str(it.get("id", ""))).get("gen", "")) == "kiteshield"))
+		out.append(_item_for(func(it: Dictionary) -> bool: return str(it.get("weapon_type", "")) == "scimitar"))
+	elif clip.begins_with("defender"):
+		out.append(_item_for(func(it: Dictionary) -> bool: return str(CharacterModel.visual(str(it.get("id", ""))).get("gen", "")) == "defender"))
+		out.append(_item_for(func(it: Dictionary) -> bool: return str(it.get("weapon_type", "")) == "scimitar"))
+	elif clip.begins_with("tome"):
+		out.append(_item_for(func(it: Dictionary) -> bool: return str(CharacterModel.visual(str(it.get("id", ""))).get("gen", "")) == "tome"))
+		out.append(_item_for(func(it: Dictionary) -> bool: return str(it.get("weapon_type", "")) == "staff"))
+	return out.filter(func(x: Variant) -> bool: return str(x) != "")
+
+
+## The tier-3 item (or the lowest tier) that matches.
+func _item_for(pred: Callable) -> String:
+	var best := ""
+	var best_d := 99
+	for id in DB.items:
+		var it: Dictionary = DB.items[id]
+		if not pred.call(it) or CharacterModel.visual(str(id)).is_empty():
+			continue
+		var d := absi(int(it.get("tier", 3)) - 3)
+		if d < best_d:
+			best_d = d
+			best = str(id)
+	return best
+
+
+## Weapon tip in world space for the posed character (grips from anim_sets.json, Blender axes -> Godot).
+func _tip_world(gen: String) -> Vector3:
+	var g: Dictionary = (CharacterModel.anim_sets().get("grips", {}) as Dictionary).get(gen, {})
+	if g.is_empty():
+		return Vector3.INF
+	var bi := character.skeleton.find_bone(str(g["socket"]))
+	if bi == -1:
+		return Vector3.INF
+	var m: Array = g["mount"]
+	var q := Quaternion(float(m[1]), float(m[2]), float(m[3]), float(m[0]))
+	var tip: Array = g["tip"]
+	var off: Array = g["offset"]
+	var vb := q * Vector3(float(tip[0]), float(tip[1]), float(tip[2])) + Vector3(float(off[0]), float(off[1]), float(off[2]))
+	var vg := Vector3(vb.x, vb.z, -vb.y)
+	var rest := character.skeleton.get_bone_global_rest(bi)
+	var pose := character.skeleton.get_bone_global_pose(bi)
+	return character.skeleton.global_transform * (pose * (rest.affine_inverse() * (rest.origin + vg)))
+
+
+func _shoot_clip_sheet(clip: String) -> void:
+	show_subject("base_body", _loadout_for_clip(clip))
+	if character == null or not character.anim.has_animation(clip):
+		print("FAIL no clip ", clip)
+		return
+	var info: Dictionary = (CharacterModel.anim_sets().get("clips", {}) as Dictionary).get(clip, {})
+	var a := character.anim.get_animation(clip)
+	var length := a.length
+	var imp: float = float(info["impact"]) if info.get("impact") != null else -1.0
+	var times: Array = []
+	for i in 8:
+		times.append(length * float(i) / 7.0)
+	var mark := -1
+	if imp >= 0.0:
+		var bi := 0
+		for i in 8:
+			if absf(float(times[i]) - imp) < absf(float(times[bi]) - imp):
+				bi = i
+		times[bi] = imp
+		mark = bi
+	# ghost: the weapon tip's path
+	var ghost := MeshInstance3D.new()
+	var gen := str(info.get("weapon", ""))
+	if gen != "":
+		var im := ImmediateMesh.new()
+		im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+		var n := int(length * 30.0) + 1
+		for i in n:
+			character.pose_at(clip, minf(length, float(i) / 30.0))
+			var p := _tip_world(gen)
+			if p != Vector3.INF:
+				im.surface_add_vertex(p)
+		im.surface_end()
+		ghost.mesh = im
+		var gm := StandardMaterial3D.new()
+		gm.albedo_color = Color(0.9, 0.1, 0.1)
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.no_depth_test = true
+		ghost.material_override = gm
+		world.add_child(ghost)
+	var rows: Array = []
+	for view in ["front", "side", "top", "game"]:
+		var frames: Array = []
+		for i in 8:
+			character.pose_at(clip, float(times[i]))
+			var img: Image
+			if view == "game":
+				img = await _ingame_view(0)
+			else:
+				_ingame = false
+				vp.size = Vector2i(PANEL, PANEL)
+				_center = Vector3(0, 1.0 if view != "top" else 0.6, 0)
+				_dist = 3.3
+				_yaw = deg_to_rad({"front": 0.0, "side": -90.0, "top": 0.0}[view])
+				_pitch = {"front": 8.0, "side": 6.0, "top": 84.0}[view]
+				_place_camera()
+				img = await _grab()
+			img.resize(STRIP, STRIP, Image.INTERPOLATE_BILINEAR)
+			if i == mark:
+				for x in STRIP:
+					for t in 3:
+						img.set_pixel(x, t, Color(1, 0.85, 0.1))
+						img.set_pixel(x, STRIP - 1 - t, Color(1, 0.85, 0.1))
+						img.set_pixel(t, x, Color(1, 0.85, 0.1))
+						img.set_pixel(STRIP - 1 - t, x, Color(1, 0.85, 0.1))
+			frames.append(img)
+		rows.append(_row(frames, STRIP, STRIP))
+	ghost.queue_free()
+	_save(_stack(rows), "anim/%s.png" % clip)
 
 
 # ---------------------------------------------------------------- icons (A6)

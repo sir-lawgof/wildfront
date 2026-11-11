@@ -58,6 +58,6 @@ void fragment() {
 		c = mix(ic, deep, hole);
 	}
 	ALBEDO = c;
-	ROUGHNESS = mix(0.25, 0.5, ice);
-	SPECULAR = 0.45;
+	ROUGHNESS = mix(0.4, 0.55, ice);
+	SPECULAR = 0.28;  // soft highlight: a strong one blooms under high sun
 }

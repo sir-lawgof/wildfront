@@ -6,28 +6,28 @@
   "modes": {
     "clan_clash": {
       "name": "Clan Clash", "type": "tdm", "teams": 2, "team_size": 5, "score_limit": 50, "time_limit_s": 600,
-      "respawn": true, "streaks": true, "supply": "skirmish", "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep", "castle_courtyard"],
+      "respawn": true, "streaks": true, "supply": "skirmish", "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep", "castle_courtyard", "amberhollow", "newkeep_yard", "sunwell_cloister"],
       "desc": "Team deathmatch. First team to 50 kills, or most kills after 10 minutes."
     },
     "ffa": {
       "name": "Free-for-All", "type": "ffa", "teams": 0, "team_size": 8, "score_limit": 20, "time_limit_s": 600,
-      "respawn": true, "streaks": true, "supply": "skirmish", "engagement_ticks": 16, "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep"],
+      "respawn": true, "streaks": true, "supply": "skirmish", "engagement_ticks": 16, "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep", "amberhollow", "newkeep_yard", "sunwell_cloister"],
       "desc": "Everyone for themselves. First to 20 kills. No third-partying: once two players fight, others can't join in for 16 ticks."
     },
     "ffa_brawl": {
       "name": "Brawl", "type": "ffa", "teams": 0, "team_size": 8, "score_limit": 20, "time_limit_s": 600,
-      "respawn": true, "streaks": true, "supply": "skirmish", "engagement_ticks": 0, "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep"],
+      "respawn": true, "streaks": true, "supply": "skirmish", "engagement_ticks": 0, "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep", "amberhollow", "newkeep_yard", "sunwell_cloister"],
       "desc": "Free-for-All with no third-party protection. Anyone can jump into any fight."
     },
     "obelisks": {
       "name": "Obelisks", "type": "domination", "teams": 2, "team_size": 5, "score_limit": 200, "time_limit_s": 600,
       "respawn": true, "streaks": true, "supply": "skirmish", "capture_ticks": 8, "score_interval_ticks": 8, "capture_radius": 1,
-      "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep"],
+      "maps": ["frostgate_ruins", "ember_outpost", "mirewatch_keep", "amberhollow", "newkeep_yard"],
       "desc": "Hold the three obelisks. 1 point per obelisk held every 5 seconds. First to 200."
     },
     "last_stand": {
       "name": "Last Stand", "type": "elimination", "teams": 2, "team_size": 3, "rounds_to_win": 4, "round_time_s": 150,
-      "respawn": false, "streaks": false, "supply": "full", "maps": ["castle_courtyard"],
+      "respawn": false, "streaks": false, "supply": "full", "maps": ["castle_courtyard", "newkeep_yard", "sunwell_cloister"],
       "desc": "3v3, one life per round. Wipe the other team. Best of 7."
     },
     "training": {
@@ -37,7 +37,7 @@
     },
     "duel": {
       "name": "Duel", "type": "elimination", "teams": 2, "team_size": 1, "rounds_to_win": 3, "round_time_s": 240,
-      "respawn": false, "streaks": false, "supply": "skirmish", "maps": ["castle_courtyard"],
+      "respawn": false, "streaks": false, "supply": "skirmish", "maps": ["castle_courtyard", "sunwell_cloister"],
       "desc": "1v1 arena. First to 3 kills."
     }
   },

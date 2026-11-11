@@ -32,10 +32,10 @@ var _melee_delay: Dictionary = {}   ## target id -> delay for this tick's melee 
 var _launch_delay: Dictionary = {}  ## attacker id -> delay before its projectile leaves
 var _perf_log: bool = "--perf" in OS.get_cmdline_user_args()
 var _perf_t: float = 0.0
+var _perf_ui_us: Dictionary = {"tick": 0, "frame": 0, "frames": 0, "ticks": 0, "max_frame": 0}
 var _over_timer: float = -1.0
 var _prev_prayers: Array = []
-var _popup: PopupMenu
-var _popup_actions: Array = []
+var keys: Keybinds
 var _done: bool = false
 ## U8 spectating / replays: no own fighter; free camera (F) or follow a player ([ and ]).
 var spectator: bool = false
@@ -57,10 +57,7 @@ func start(cfg: Dictionary, p: Profile, s: Sfx, link: Node = null) -> void:
 	camera.far = 300.0
 	add_child(camera)
 	camera.make_current()
-	_popup = PopupMenu.new()
-	_popup.theme = UITheme.get_theme()
-	_popup.id_pressed.connect(_on_popup)
-	add_child(_popup)
+	keys = Keybinds.from_profile(profile)
 	if link == null:
 		var local := MatchServer.new()
 		local.cfg = cfg
@@ -86,14 +83,15 @@ func _on_tick(s: Dictionary) -> void:
 		world.set_viewer_team(my_team, ffa)
 		hud = Hud.new()
 		add_child(hud)
-		hud.setup(profile, sfx, s, map)
+		hud.setup(profile, sfx, s, map, keys)
 		hud.intent.connect(_send)
+		hud.face_north.connect(_face_north)
 		hud.spell_target_mode.connect(func(sid): _begin_spell_target(sid))
 		hud.leave_requested.connect(_leave)
 		hud.class_change.connect(_on_class_change)
 		hud.streak_requested.connect(_use_streak)
 		if spectator:
-			hud.chat_line("[color=#0000a0]Spectating.[/color] F free camera (WASD to pan), [ and ] follow players, Tab scores.")
+			hud.chat_line("Spectating. %s free camera (WASD to pan), %s and %s follow players, %s scores." % [keys.hint("free_cam"), keys.hint("follow_prev"), keys.hint("follow_next"), keys.hint("scoreboard")], "system")
 		var mypos: Vector2i = me.get("pos", Vector2i(map.w / 2, map.h / 2))
 		_cam_focus = WorldView.tile_to_world(mypos)
 		cam_yaw = 0.0 if my_team == 0 else PI
@@ -118,7 +116,10 @@ func _on_tick(s: Dictionary) -> void:
 		hud.pulse_tick()
 	if str(s.get("phase", "")) == "pre" and int(s.get("phase_ticks", 0)) % 2 == 0 and int(s.get("phase_ticks", 0)) <= 8:
 		sfx.play("countdown", 0.5)
+	var tu := Time.get_ticks_usec()
 	hud.update(s)
+	_perf_ui_us["tick"] += Time.get_ticks_usec() - tu
+	_perf_ui_us["ticks"] += 1
 	world.update_objectives(s.get("objectives", []), my_team)
 	world.show_meteors(s.get("meteors", []), int(s.get("tick", 0)))
 	world.show_traps(s.get("traps", []))
@@ -196,12 +197,15 @@ func _on_event(e: Dictionary) -> void:
 			if t:
 				var kind := str(e.get("kind", "hit"))
 				var delay := float(_melee_delay.get(int(e["target"]), 0.0)) if str(e.get("style", "")) == "melee" else 0.0
+				var is_max := bool(e.get("max", false))
 				if delay > 0.01:
-					get_tree().create_timer(delay).timeout.connect(_show_splat.bind(int(e["target"]), int(e["amount"]), kind))
+					get_tree().create_timer(delay).timeout.connect(_show_splat.bind(int(e["target"]), int(e["amount"]), kind, is_max))
 				else:
-					_show_splat(int(e["target"]), int(e["amount"]), kind)
+					_show_splat(int(e["target"]), int(e["amount"]), kind, is_max)
 				if int(e["target"]) == my_id or t.position.distance_to(_cam_focus) < 14.0:
 					sfx.play("hit" if kind == "hit" else ("block" if kind == "block" else "drink"), 0.6)
+				if kind == "block":
+					t.play_block()
 		"splash":
 			var t: ActorView = actors.get(int(e["target"]))
 			if t and t.position.distance_to(_cam_focus) < 20.0:
@@ -226,11 +230,11 @@ func _on_event(e: Dictionary) -> void:
 				sfx.play("eat" if str(it.get("kind", "")) == "food" else "drink", 0.7)
 
 
-func _show_splat(target: int, amount: int, kind: String) -> void:
+func _show_splat(target: int, amount: int, kind: String, is_max: bool = false) -> void:
 	var t: ActorView = actors.get(target)
-	if t == null:
+	if t == null or hud == null:
 		return
-	t.add_splat(amount, kind)
+	hud.overlay.add_splat(target, amount, kind, is_max)
 	if kind == "block":
 		t.play_action("block")
 	elif kind == "hit" and amount > 0:
@@ -336,12 +340,22 @@ func _process(delta: float) -> void:
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)])
+			print("PERF ui: hud.update %.2f ms/tick, world overlay + hover %.3f ms/frame (worst %.2f ms)" % [
+				_perf_ui_us["tick"] / 1000.0 / maxi(1, _perf_ui_us["ticks"]), _perf_ui_us["frame"] / 1000.0 / maxi(1, _perf_ui_us["frames"]), _perf_ui_us["max_frame"] / 1000.0])
+			_perf_ui_us = {"tick": 0, "frame": 0, "frames": 0, "ticks": 0, "max_frame": 0}
 			var vp := get_viewport()
 			print("PERF split: 3d=%d shadow=%d canvas_2d=%d" % [
 				vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 				vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 				vp.get_render_info(Viewport.RENDER_INFO_TYPE_CANVAS, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)])
 	_update_hover()
+	if hud != null:
+		var t0 := Time.get_ticks_usec()
+		hud.overlay.sync(camera, actors, my_id, my_team, ffa, snap.get("me", {}), spectator, delta)
+		var dt := Time.get_ticks_usec() - t0
+		_perf_ui_us["frame"] += dt
+		_perf_ui_us["frames"] += 1
+		_perf_ui_us["max_frame"] = maxi(int(_perf_ui_us["max_frame"]), dt)
 	if _over_timer > 0.0:
 		_over_timer -= delta
 		if _over_timer <= 0.0:
@@ -376,7 +390,9 @@ func _update_camera(delta: float) -> void:
 	camera.position = _cam_focus + off
 	camera.look_at(_cam_focus + Vector3(0, 0.8, 0), Vector3.UP)
 	if hud:
-		hud.minimap.cam_yaw = cam_yaw
+		hud.cluster.set_yaw(cam_yaw)
+		if spectator:
+			hud.minimap.set_view(cam_yaw, Vector2(_cam_focus.x, _cam_focus.z))
 
 
 # ================================================================ input
@@ -399,7 +415,7 @@ func _cycle_follow(dir: int) -> void:
 	i = (i + dir) % ids.size() if i >= 0 else (0 if dir > 0 else ids.size() - 1)
 	follow_id = int(ids[posmod(i, ids.size())])
 	free_cam = false
-	hud.chat_line("Following %s." % hud.names.get(follow_id, "?"))
+	hud.chat_line("Following %s." % hud.names.get(follow_id, "?"), "system")
 
 
 func _pick_actor(mouse: Vector2) -> ActorView:
@@ -456,16 +472,35 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam_pitch = clampf(cam_pitch + (event as InputEventMouseMotion).relative.y * 0.2, 30.0, 85.0)
 	elif event is InputEventKey:
 		var k := event as InputEventKey
-		if k.keycode == KEY_TAB:
+		var action := keys.action_for(k.keycode)
+		if action == "scoreboard":
 			hud.show_scoreboard(k.pressed)
 			get_viewport().set_input_as_handled()
 			return
 		if not k.pressed or k.echo:
 			return
-		if k.shift_pressed and [KEY_V, KEY_B, KEY_N].has(k.keycode):
-			_save_preset(k.keycode)
+		if k.shift_pressed and action.begins_with("preset_"):
+			hud.save_preset(action)
 			return
-		_hotkey(k.keycode)
+		if k.keycode == KEY_ESCAPE:
+			_escape()
+			return
+		_action(action)
+
+
+## The world's right-click entries for whatever is under the mouse (first = the left-click default).
+func _world_entries(pos: Vector2) -> Array:
+	var a := _pick_actor(pos)
+	var pub: Dictionary = {}
+	if a != null and a.fid != my_id:
+		pub = a.pub
+	var tile := _pick_tile(pos)
+	var cl := hud.profile.combat_level()
+	for f in snap.get("fighters", []):
+		if int(f["id"]) == my_id:
+			cl = int(f["cl"])
+	var team_hex := UITheme.team_color(a.team, my_team, ffa).to_html(false) if a != null else "ffffff"
+	return ContextEntries.world(pub, snap.get("me", {}), _is_enemy(a), team_hex, cl, tile, map.in_bounds(tile.x, tile.y))
 
 
 func _left_click(pos: Vector2) -> void:
@@ -473,6 +508,7 @@ func _left_click(pos: Vector2) -> void:
 		var tile := _pick_tile(pos)
 		if map.in_bounds(tile.x, tile.y):
 			_send({"type": "streak", "id": streak_target, "x": tile.x, "y": tile.y})
+			_click_marker(tile, true)
 		streak_target = ""
 		hud.set_prompt("")
 		return
@@ -480,83 +516,67 @@ func _left_click(pos: Vector2) -> void:
 	if spell_target != "":
 		if _is_enemy(a):
 			_send({"type": "cast", "spell": spell_target, "target": a.fid})
+			_click_marker(a.pub["pos"], true)
 		spell_target = ""
 		hud.set_prompt("")
 		return
 	if _is_enemy(a):
 		_send({"type": "attack", "target": a.fid})
+		_click_marker(a.pub["pos"], true)
 		return
 	var tile := _pick_tile(pos)
 	if map.in_bounds(tile.x, tile.y):
 		_send({"type": "move", "x": tile.x, "y": tile.y})
-		_click_marker(tile)
+		_click_marker(tile, false)
 
 
-func _click_marker(tile: Vector2i) -> void:
-	var mi := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(0.8, 0.8)
-	mi.mesh = pm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(1, 1, 0, 0.7)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = m
-	mi.position = WorldView.tile_to_world(tile, 0.04)
-	add_child(mi)
+## OSRS-style click cross: yellow for walking, red for an attack or a targeted action.
+func _click_marker(tile: Vector2i, attack: bool) -> void:
+	var tex := UiArt.tex("click_attack" if attack else "click_walk")
+	if tex == null:
+		return
+	var spr := Sprite3D.new()
+	spr.texture = tex
+	spr.axis = Vector3.AXIS_Y
+	spr.pixel_size = 0.024
+	spr.no_depth_test = true
+	spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spr.position = WorldView.tile_to_world(tile, 0.06)
+	spr.render_priority = 4
+	add_child(spr)
 	var tw := create_tween()
-	tw.tween_property(mi, "scale", Vector3(0.2, 1, 0.2), 0.4)
-	tw.tween_callback(mi.queue_free)
+	tw.tween_property(spr, "scale", Vector3(0.35, 1, 0.35), 0.45)
+	tw.tween_callback(spr.queue_free)
 
 
 func _right_click(pos: Vector2) -> void:
-	_popup.clear()
-	_popup_actions.clear()
-	var a := _pick_actor(pos)
-	if a != null and a.fid != my_id:
-		var nm := "%s%s (level-%d)" % [a.pub.get("name", "?"), " [BOT]" if bool(a.pub.get("bot", false)) else "", int(a.pub.get("cl", 1))]
-		if _is_enemy(a):
-			_popup.add_item("Attack " + nm, _popup_actions.size())
-			_popup_actions.append({"type": "attack", "target": a.fid})
-			var me: Dictionary = snap.get("me", {})
-			for sid in me.get("unlocked_spells", []):
-				var sp: Dictionary = DB.spells[sid]
-				if str(sp["book"]) == str(me.get("spellbook", "")) and int(sp["freeze"]) > 0:
-					_popup.add_item("Cast %s -> %s" % [sp["name"], a.pub.get("name", "?")], _popup_actions.size())
-					_popup_actions.append({"type": "cast", "spell": sid, "target": a.fid})
-		else:
-			_popup.add_item("Follow " + nm, _popup_actions.size())
-			var p: Vector2i = a.pub["pos"]
-			_popup_actions.append({"type": "move", "x": p.x, "y": p.y})
-	var tile := _pick_tile(pos)
-	if map.in_bounds(tile.x, tile.y):
-		_popup.add_item("Walk here", _popup_actions.size())
-		_popup_actions.append({"type": "move", "x": tile.x, "y": tile.y})
-	_popup.add_item("Cancel", _popup_actions.size())
-	_popup_actions.append({})
-	_popup.position = Vector2i(get_viewport().get_mouse_position())
-	_popup.popup()
-
-
-func _on_popup(idx: int) -> void:
-	if idx < _popup_actions.size() and not (_popup_actions[idx] as Dictionary).is_empty():
-		_send(_popup_actions[idx])
+	if spectator:
+		return
+	hud.open_context(_world_entries(pos), pos)
 
 
 func _update_hover() -> void:
 	if hud == null:
 		return
 	var mouse := get_viewport().get_mouse_position()
-	var a := _pick_actor(mouse)
 	var txt := ""
+	var more := 0
+	var over := get_viewport().gui_get_hovered_control()
+	var hovered := _pick_actor(mouse) if over == null else null
+	hud.overlay.hover_id = hovered.fid if hovered != null else -1
 	if streak_target != "":
-		txt = "Call %s here" % DB.streaks[streak_target]["name"]
+		txt = "[color=#ffffff]Call[/color] [color=#ff9040]%s[/color] [color=#ffffff]here[/color]" % DB.streaks[streak_target]["name"]
 	elif spell_target != "":
-		txt = "Cast %s -> %s" % [DB.spells[spell_target]["name"], a.pub.get("name", "") if _is_enemy(a) else "..."]
-	elif a != null and a.fid != my_id:
-		var nm := "%s%s (level-%d)" % [a.pub.get("name", "?"), " [BOT]" if bool(a.pub.get("bot", false)) else "", int(a.pub.get("cl", 1))]
-		txt = ("Attack " + nm) if _is_enemy(a) else nm
-	hud.set_hover(txt, mouse)
+		txt = "[color=#ffffff]Cast[/color] [color=#40ff60]%s[/color] [color=#ffffff]->[/color] %s" % [DB.spells[spell_target]["name"], hovered.pub.get("name", "") if _is_enemy(hovered) else "..."]
+	elif over is KitSlot:
+		txt = (over as KitSlot).hover_bb
+	elif over == null and not spectator and not _dragging:
+		var entries := _world_entries(mouse)
+		if entries.size() > 1:
+			txt = str(entries[0]["bb"])
+			more = entries.size() - 2   # every other option except Cancel
+	hud.set_mouseover(txt, more)
 
 
 func _begin_spell_target(sid: String) -> void:
@@ -597,73 +617,60 @@ func _offensive_set() -> Array:
 	return []
 
 
-# ---- U10 gear presets: V/B/N equip, Shift+V/B/N save the gear you're wearing. Stored per class in the profile.
-
-func _presets() -> Dictionary:
-	if not profile.data.has("presets"):
-		profile.data["presets"] = {}
-	var cls := str(profile.data.get("selected_class", "warrior"))
-	if not (profile.data["presets"] as Dictionary).has(cls):
-		profile.data["presets"][cls] = {}
-	return profile.data["presets"][cls]
+## Turns the camera back to face north (compass click or key).
+func _face_north() -> void:
+	var target := roundf(cam_yaw / TAU) * TAU
+	create_tween().tween_property(self, "cam_yaw", target, 0.25).set_trans(Tween.TRANS_SINE)
 
 
-func _preset_key(code: int) -> String:
-	return OS.get_keycode_string(code)
-
-
-func _save_preset(code: int) -> void:
-	var eq: Dictionary = snap.get("me", {}).get("equipment", {})
-	var ids: Array = []
-	for slot in eq:
-		if str(eq[slot]) != "":
-			ids.append(str(eq[slot]))
-	_presets()[_preset_key(code)] = ids
-	profile.save()
-	hud.chat_line("Gear preset %s saved (%d items)." % [_preset_key(code), ids.size()])
-
-
-func _hotkey(code: int) -> void:
-	var me: Dictionary = snap.get("me", {})
+func _escape() -> void:
 	if spectator:
-		match code:
-			KEY_F:
+		_leave()
+		return
+	for c in hud.root.get_children():
+		if c is ContextMenu or c is UiWindow:
+			c.queue_free()
+			return
+	if spell_target != "" or streak_target != "":
+		spell_target = ""
+		streak_target = ""
+		hud.set_prompt("")
+	else:
+		hud.toggle_pause()
+
+
+## Runs a rebindable action (client/keybinds.gd).
+func _action(action: String) -> void:
+	if action == "":
+		return
+	if action == "face_north":
+		_face_north()
+		return
+	if spectator:
+		match action:
+			"free_cam":
 				free_cam = not free_cam
-				hud.chat_line("Free camera on." if free_cam else "Following players.")
+				hud.chat_line("Free camera on." if free_cam else "Following players.", "system")
 				if not free_cam and follow_id == -1:
 					_cycle_follow(1)
-			KEY_BRACKETRIGHT:
+			"follow_next":
 				_cycle_follow(1)
-			KEY_BRACKETLEFT:
+			"follow_prev":
 				_cycle_follow(-1)
-			KEY_ESCAPE:
-				_leave()
 		return
-	match code:
-		KEY_ESCAPE:
-			if spell_target != "" or streak_target != "":
-				spell_target = ""
-				streak_target = ""
-				hud.set_prompt("")
-			else:
-				hud.toggle_pause()
-		KEY_F1:
-			hud._show_tab("inventory")
-		KEY_F2:
-			hud._show_tab("equipment")
-		KEY_F3:
-			hud._show_tab("prayer")
-		KEY_F4:
-			hud._show_tab("magic")
-		KEY_F5:
-			hud._show_tab("combat")
-		KEY_1:
+	var tab := SidePanel.tab_for_action(action)
+	if tab != "":
+		hud.show_tab(tab)
+		return
+	var me: Dictionary = snap.get("me", {})
+	match action:
+		"ward_melee":
 			_send({"type": "prayer", "id": "ward_blades"})
-		KEY_2:
+		"ward_ranged":
 			_send({"type": "prayer", "id": "ward_arrows"})
-		KEY_3:
+		"ward_magic":
 			_send({"type": "prayer", "id": "ward_spells"})
-		KEY_4:
+		"offensive_prayers":
 			var set_ := _offensive_set()
 			var active: Array = me.get("prayers", [])
 			var all_on := not set_.is_empty()
@@ -673,53 +680,44 @@ func _hotkey(code: int) -> void:
 			for p in set_:
 				if all_on or not active.has(p):
 					_send({"type": "prayer", "id": p})
-		KEY_E:
+		"quick_prayers":
+			hud.toggle_quick_prayers()
+		"spec":
 			_send({"type": "spec"})
-		KEY_Q:
+		"eat":
 			var inv: Array = me.get("inventory", [])
 			var pick := -1
-			for i in range(inv.size()):
-				if inv[i] != null and str(DB.item(str(inv[i]["id"])).get("timer", "")) == "food":
-					pick = i
-					break
-			if pick == -1:
+			for timer in ["food", "combo"]:
 				for i in range(inv.size()):
-					if inv[i] != null and str(DB.item(str(inv[i]["id"])).get("timer", "")) == "combo":
+					if pick == -1 and inv[i] != null and str(DB.item(str(inv[i]["id"])).get("timer", "")) == timer:
 						pick = i
-						break
 			if pick >= 0:
 				_send({"type": "use", "slot": pick, "id": inv[pick]["id"]})
-		KEY_Z, KEY_X, KEY_C:
+		"switch_melee", "switch_ranged", "switch_magic":
 			if bool(profile.setting("switch_hotkeys")):
-				_send({"type": "switch_set", "style": {KEY_Z: "melee", KEY_X: "ranged", KEY_C: "magic"}[code]})
+				_send({"type": "switch_set", "style": action.substr(7)})
 			else:
-				hud.chat_line("Switch hotkeys are off (Options).")
-		KEY_V, KEY_B, KEY_N:
-			var ids: Array = _presets().get(_preset_key(code), [])
-			if ids.is_empty():
-				hud.chat_line("No gear preset here yet: equip a set and press Shift+%s to save it." % OS.get_keycode_string(code))
-			else:
-				_send({"type": "equip_set", "ids": ids})
-		KEY_R:
+				hud.chat_line("Switch hotkeys are off (Options).", "system")
+		"preset_1", "preset_2", "preset_3":
+			hud.equip_preset(action)
+		"run":
 			_send({"type": "run"})
-		KEY_T:
+		"rebuke":
 			_send({"type": "rebuke"})
-		KEY_Y:
+		"trap":
 			_send({"type": "trap"})
-		KEY_5:
-			_use_streak("scrying_orb")
-		KEY_6:
-			_use_streak("meteor_strike")
-		KEY_7:
-			_use_streak("guardian")
-		KEY_8, KEY_9, KEY_0:
+		"streak_scrying_orb", "streak_meteor_strike", "streak_guardian":
+			_use_streak(action.substr(7))
+		"quick_chat_1", "quick_chat_2", "quick_chat_3":
+			var idx := int(action.right(1)) - 1
 			if not (snap.get("training", {}) as Dictionary).is_empty():
 				# Proving Grounds "Reading the enemy": call the style instead of quick chat.
-				_send({"type": "callout", "style": {KEY_8: "melee", KEY_9: "ranged", KEY_0: "magic"}[code]})
-				hud.chat_line("You call: %s" % {KEY_8: "Melee!", KEY_9: "Ranged!", KEY_0: "Magic!"}[code])
+				var st: String = ["melee", "ranged", "magic"][idx]
+				_send({"type": "callout", "style": st})
+				hud.chat_line("You call: %s!" % st.capitalize(), "system")
 			else:
-				_send({"type": "chat", "text": {KEY_8: "Freeze them!", KEY_9: "Spec now!", KEY_0: "Falling back!"}[code]})
-		KEY_SPACE:
+				hud.say(str(ChatBox.QUICK[idx][0]))
+		"ready":
 			_send({"type": "ready"})
 
 

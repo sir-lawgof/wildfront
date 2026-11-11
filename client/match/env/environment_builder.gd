@@ -9,6 +9,8 @@ const WATER_SHADER := "res://assets/materials/water.gdshader"
 const SKY_SHADER := "res://assets/materials/sky.gdshader"
 const PALETTE_JSON := "res://assets/palette/palette_env.json"
 const PALETTE_PNG := "res://assets/palette/palette_env.png"
+const GRID_W := 16.0   ## palette_env.png is 16 x 32 swatch cells
+const GRID_H := 32.0
 
 static var _cells: Dictionary = {}
 static var _img: Image
@@ -35,7 +37,7 @@ static func _load_palette() -> void:
 static func uv(name: String) -> Vector2:
 	_load_palette()
 	var c: Array = _cells.get(name, [15, 15])
-	return Vector2((float(c[0]) + 0.5) / 16.0, (float(c[1]) + 0.5) / 16.0)
+	return Vector2((float(c[0]) + 0.5) / GRID_W, (float(c[1]) + 0.5) / GRID_H)
 
 
 static func color(name: String) -> Color:
@@ -102,19 +104,78 @@ func _box(st: SurfaceTool, c: Vector3, size: Vector3, u: Vector2, col: Color) ->
 		_quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]], u, col)
 
 
-## One mesh for the whole arena floor: a flat quad per tile (y = 0), coloured by the ground layers.
+## One mesh for the whole arena floor, flat at y = 0. Terrain is blended, not checkered: every tile is split into
+## 3 x 3 quads. The four inner vertices keep the tile's own layer colour (so paths and plazas stay crisp), and the
+## edge and corner vertices average the neighbouring tiles, so grass fades into paths, shores and plazas over a
+## quarter tile (VISUAL_UPGRADE_AND_MAPS.md section 3). Colours go in the vertex colour (linear) with the white
+## palette cell as UV.
 func _build_ground(show_grid: bool) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var m := layout.map
-	for y in m.h:
-		for x in m.w:
-			var t := Vector2i(x, y)
-			if not layout.ground.has(t):
-				continue
-			var j := 0.965 + 0.07 * fposmod(sin(x * 12.9898 + y * 78.233) * 43758.5453, 1.0)
-			_quad(st, Vector3(x, 0, y), Vector3(x, 0, y + 1), Vector3(x + 1, 0, y + 1), Vector3(x + 1, 0, y),
-				uv(sw(str(layout.ground[t]))), Color(j, j, j))
+	var cols := {}
+	for t in layout.ground:
+		var tile: Vector2i = t
+		# No per-tile jitter: the shader's painted grain varies the ground, and equal neighbours let open ground
+		# use one quad per tile (see below).
+		cols[tile] = color(sw(str(layout.ground[tile]))).srgb_to_linear()
+	var white := uv("common.white")
+	for t in layout.ground:
+		var tile: Vector2i = t
+		var c0: Color = cols[tile]
+		var x := float(tile.x)
+		var y := float(tile.y)
+		# 3 x 3 vertex colours: corners average 4 tiles, edges 2, the centre is the tile itself.
+		var g: Array = []
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				var acc := c0
+				var n := 1.0
+				var nb: Array[Vector2i] = []
+				if dx != 0:
+					nb.append(tile + Vector2i(dx, 0))
+				if dy != 0:
+					nb.append(tile + Vector2i(0, dy))
+				if dx != 0 and dy != 0:
+					nb.append(tile + Vector2i(dx, dy))
+				for q in nb:
+					if cols.has(q):
+						acc += cols[q]
+						n += 1.0
+				g.append(acc / n)
+		# Tiles whose neighbours all share their colour need no blending: one quad instead of nine (most open ground).
+		var uniform := true
+		for gc in g:
+			if not (gc as Color).is_equal_approx(c0):
+				uniform = false
+				break
+		if uniform:
+			for k in [0, 2, 1, 0, 3, 2]:
+				st.set_color(c0)
+				st.set_uv(white)
+				st.add_vertex([Vector3(x, 0, y), Vector3(x, 0, y + 1), Vector3(x + 1, 0, y + 1), Vector3(x + 1, 0, y)][k])
+			continue
+		# 4 x 4 vertex grid at 0, 0.25, 0.75, 1: rows/cols 0 and 3 use the blended border colours, 1 and 2 the tile's.
+		var off := [0.0, 0.25, 0.75, 1.0]
+		var src := [0, 1, 1, 2]
+		var vc: Array = []
+		for vy in 4:
+			for vx in 4:
+				var gx: int = src[vx]
+				var gy: int = src[vy]
+				vc.append(c0 if (gx == 1 and gy == 1) else g[gy * 3 + gx])
+		for qy in 3:
+			for qx in 3:
+				var a := Vector3(x + off[qx], 0, y + off[qy])
+				var b := Vector3(x + off[qx], 0, y + off[qy + 1])
+				var c := Vector3(x + off[qx + 1], 0, y + off[qy + 1])
+				var d := Vector3(x + off[qx + 1], 0, y + off[qy])
+				var pts := [a, b, c, d]
+				var cs := [vc[qy * 4 + qx], vc[(qy + 1) * 4 + qx], vc[(qy + 1) * 4 + qx + 1], vc[qy * 4 + qx + 1]]
+				for k in [0, 2, 1, 0, 3, 2]:
+					st.set_color(cs[k])
+					st.set_uv(white)
+					st.add_vertex(pts[k])
 	# Mire boardwalks: flat planks (<= 0.05 tall) on walkable tiles.
 	for t in layout.boardwalk:
 		var tile: Vector2i = t
@@ -141,7 +202,8 @@ func _build_water() -> void:
 	var rim := SurfaceTool.new()
 	rim.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rim_sw: String = {"frost": "frost.ice", "ember": "ember.wall_light", "mire": "mire.shore",
-		"castle": "castle.pillar"}.get(layout.kit, sw("shore"))
+		"castle": "castle.pillar", "town": "town.pillar", "site": "site.wall_light",
+		"shrine": "shrine.wall_light"}.get(layout.kit, sw("shore"))
 	for t in layout.water:
 		var tile: Vector2i = t
 		var corners := [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0)]
@@ -213,7 +275,7 @@ func _build_modules(show_objectives: bool) -> void:
 		var quad := "%d%d" % [int(xf.origin.x >= m.w / 2.0), int(xf.origin.z >= m.h / 2.0)]
 		var cell := "%d_%d" % [clampi(int(xf.origin.x * 4.0 / m.w), 0, 3), clampi(int(xf.origin.z * 4.0 / m.h), 0, 3)]
 		var chunk := "flat" + cell
-		if role in ["wall", "face", "rampart", "pillar", "block", "structure", "border", "wall_top", "marker_base"]:
+		if role in ["wall", "face", "rampart", "pillar", "block", "structure", "border", "wall_top", "marker_base", "window", "low_cover"]:
 			chunk = "solid" + cell
 		elif role in ["scatter", "backdrop"]:
 			chunk = "outside" + quad
@@ -371,7 +433,31 @@ func _build_sky_and_light() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = float(th.get("ambient_energy", 0.9))
+	# Shadow tint: the ambient light mixes the sky with a tint, so shadows go cool under a warm sun (or the
+	# reverse at dusk) instead of grey (VISUAL_UPGRADE_AND_MAPS.md section 3, lighting and grading).
+	if th.has("shadow_tint"):
+		e.ambient_light_color = Color.html(str(th["shadow_tint"]))
+		e.ambient_light_sky_contribution = 0.4
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = float(th.get("exposure", 1.0))
+	var grade: Dictionary = th.get("grade", {})
+	e.adjustment_enabled = true
+	e.adjustment_contrast = float(grade.get("contrast", 1.06))
+	e.adjustment_saturation = float(grade.get("saturation", 1.12))
+	e.adjustment_brightness = float(grade.get("brightness", 1.0))
+	# Glow only catches emissive cells (lanterns, windows, braziers, crystals): HDR threshold above lit albedo.
+	e.glow_enabled = float(grade.get("glow", 0.7)) > 0.0
+	e.glow_intensity = float(grade.get("glow", 0.7))
+	e.glow_strength = 0.9
+	e.glow_bloom = 0.0
+	e.glow_hdr_threshold = 1.4
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	# Screen-space ambient occlusion grounds props and wall bases (Forward+).
+	e.ssao_enabled = float(grade.get("ssao", 1.0)) > 0.0
+	e.ssao_intensity = 1.0 * float(grade.get("ssao", 1.0))
+	e.ssao_radius = 0.9
+	e.ssao_power = 1.4
+	e.ssao_detail = 0.4
 	e.fog_enabled = true
 	e.fog_light_color = Color.html(str(th.get("fog_color", th.get("fog", "#c0c8d0"))))
 	e.fog_density = float(th.get("fog_density", 0.004))
@@ -387,7 +473,19 @@ func _build_sky_and_light() -> void:
 	sun.directional_shadow_max_distance = 40.0
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
+	# Stylised shadows: not fully opaque, so shadowed ground keeps its colour and players in shadow stay readable.
+	sun.shadow_opacity = float(th.get("shadow_opacity", 0.85))
 	add_child(sun)
+	# Cool fill from the opposite side (no shadows): shadows go blue-violet under a warm key light, the colour
+	# script's warm/cool split (VISUAL_UPGRADE_AND_MAPS.md section 3). The ambient light alone didn't lift
+	# shadows visibly in this renderer setup (see docs/DECISIONS.md).
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-55.0, float(th.get("sun_yaw", -35.0)) + 180.0, 0)
+	fill.light_color = Color.html(str(th.get("shadow_tint", "#7088b0")))
+	fill.light_energy = float(th.get("fill_energy", 0.35))
+	fill.light_specular = 0.0
+	fill.shadow_enabled = false
+	add_child(fill)
 
 
 func _build_obelisks() -> void:
@@ -423,13 +521,11 @@ func _build_obelisks() -> void:
 		ring.material_override = rm
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(ring)
-		var lbl := Label3D.new()
-		lbl.text = ["A", "B", "C", "D", "E"][obelisk_nodes.size() % 5]
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.font_size = 64
-		lbl.outline_size = 12
+		# The letter is a real screen-space Label drawn by the HUD (WorldOverlay) at this marker, not 3D text.
+		var lbl := Node3D.new()
+		lbl.set_meta("text", ["A", "B", "C", "D", "E"][obelisk_nodes.size() % 5])
+		lbl.add_to_group("objective_label")
 		lbl.position.y = 3.2
-		lbl.no_depth_test = true
 		root.add_child(lbl)
 		obelisk_nodes.append({"crystal": cm, "ring": rm})
 	for p in layout.lights:
@@ -510,6 +606,38 @@ func _particles(kind: String, amount: int, extents: Vector3) -> GPUParticles3D:
 			c = Color(0.55, 0.65, 0.25, 0.9)
 			gp.amount = 50
 			gp.position.y = 5.0
+		"autumn", "petals":  # falling leaves (gold and red) or blossom petals, tumbling on the breeze
+			quad.size = Vector2(0.09, 0.06) if kind == "autumn" else Vector2(0.06, 0.05)
+			pm.direction = Vector3(1, -0.35, 0.5)
+			pm.spread = 35.0
+			pm.initial_velocity_min = 0.5
+			pm.initial_velocity_max = 1.1
+			pm.gravity = Vector3(0, -0.18, 0)
+			pm.angular_velocity_min = -180.0
+			pm.angular_velocity_max = 180.0
+			var grad := Gradient.new()
+			if kind == "autumn":
+				grad.set_color(0, Color(0.92, 0.62, 0.16, 0.95))
+				grad.set_color(1, Color(0.75, 0.25, 0.12, 0.95))
+			else:
+				grad.set_color(0, Color(1.0, 0.82, 0.88, 0.95))
+				grad.set_color(1, Color(0.98, 0.64, 0.76, 0.95))
+			var gt := GradientTexture1D.new()
+			gt.gradient = grad
+			pm.color_initial_ramp = gt
+			gp.amount = 70
+			gp.position.y = 5.0
+		"motes":  # sunlit dust drifting in the shrine plaza
+			quad.size = Vector2(0.04, 0.04)
+			pm.direction = Vector3(0.3, 0.2, 0.1)
+			pm.spread = 180.0
+			pm.initial_velocity_min = 0.05
+			pm.initial_velocity_max = 0.2
+			pm.gravity = Vector3.ZERO
+			c = Color(1.0, 0.92, 0.65, 0.7)
+			pm.emission_box_extents = Vector3(extents.x, 1.5, extents.z)
+			gp.amount = 90
+			gp.position.y = 1.5
 		"embers":
 			quad.size = Vector2(0.05, 0.05)
 			pm.direction = Vector3(0, 1, 0)
@@ -520,7 +648,7 @@ func _particles(kind: String, amount: int, extents: Vector3) -> GPUParticles3D:
 			c = Color(1.0, 0.6, 0.2, 1.0)
 			gp.lifetime = 2.0
 	pm.color = c
-	mat.emission_enabled = kind in ["fireflies", "embers"]
+	mat.emission_enabled = kind in ["fireflies", "embers", "motes"]
 	mat.emission = c
 	quad.material = mat
 	gp.process_material = pm

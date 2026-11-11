@@ -6,7 +6,7 @@ import math
 
 from lib.mesh import MeshBuilder, T
 
-from .common import KITS, S, box, finish, module, rng
+from .common import ALL_KITS, S, box, finish, module, rng
 
 
 def obelisk_base(kit):
@@ -82,7 +82,7 @@ def brazier():
 
 def assets():
     out = []
-    for kit in KITS:
+    for kit in ALL_KITS:
         out.append(module("env_%s_obelisk_base" % kit, (lambda kit=kit: finish(obelisk_base(kit))), "marker_base",
                           kit=kit))
     for name, fn, role in (("crystal", crystal, "marker"), ("altar", altar, "objective"), ("rune", rune, "objective"),

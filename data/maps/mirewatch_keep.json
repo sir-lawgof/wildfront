@@ -4,7 +4,7 @@
   "name": "Mirewatch Keep",
   "size": [72, 72],
   "symmetry": "point",
-  "theme": {"floor": "#5d6b45", "floor2": "#56633f", "wall": "#4a4a42", "pillar": "#5e5a50", "water": "#3b4f3a", "sky": "#7f8f80", "fog": "#8a9a88", "sky_top": "#4a5a50", "sky_horizon": "#7c8c7a", "sky_ground": "#3c463a", "cloud": "#8c9c8a", "cloud_cover": 0.7, "sun_color": "#d8e0c0", "sun_yaw": 20, "sun_pitch": -45, "sun_energy": 0.75, "ambient_energy": 0.85, "fog_color": "#6c7c6a", "fog_density": 0.009, "weather": "fireflies"},
+  "theme": {"floor": "#5d6b45", "floor2": "#56633f", "wall": "#4a4a42", "pillar": "#5e5a50", "water": "#3b4f3a", "sky": "#7f8f80", "fog": "#8a9a88", "sky_top": "#4a5a50", "sky_horizon": "#7c8c7a", "sky_ground": "#3c463a", "cloud": "#8c9c8a", "cloud_cover": 0.7, "sun_color": "#d8e0c0", "sun_yaw": 20, "sun_pitch": -45, "sun_energy": 0.75, "ambient_energy": 0.95, "fog_color": "#6c7c6a", "fog_density": 0.009, "weather": "fireflies", "shadow_tint": "#3a5a5a", "grade": {"contrast": 1.08, "saturation": 1.18}},
   "walls": [
     [28, 43, 6, 1], [38, 43, 6, 1],
     [28, 29, 1, 14],

@@ -10,6 +10,9 @@
     {"id": "obelisk_keeper",  "name": "Obelisk Keeper",  "cat": "shared", "desc": "Capture 100 obelisks.",                               "event": "capture",       "target": 100,  "xp": 2500, "reward": "banner:Obelisk Keeper"},
     {"id": "guardian_slayer", "name": "Guardian Slayer", "cat": "shared", "desc": "Kill 10 Summoned Guardians.",                         "event": "guardian_kill", "target": 10,   "xp": 1500},
     {"id": "hat_trick",       "name": "Hat Trick",       "cat": "shared", "desc": "Earn all three kill streak rewards in one life.",     "event": "streak_earned", "filter": {"reward": "guardian"}, "target": 1, "xp": 3000, "reward": "banner:Hat Trick"},
+    {"id": "giant_slayer",    "name": "Giant Slayer",    "cat": "shared", "desc": "Kill players 20 or more combat levels above you, 25 times.", "event": "kill", "filter": {"min_gap": 20}, "target": 25, "xp": 3000, "reward": "title:Giant Slayer"},
+    {"id": "david",           "name": "David",           "cat": "shared", "desc": "Win a Duel against someone 30 or more combat levels above you.", "event": "match", "filter": {"won": true, "mode": "duel", "min_gap": 30}, "target": 1, "xp": 2500, "reward": "banner:David"},
+    {"id": "untouchable_rookie", "name": "Untouchable Rookie", "cat": "shared", "desc": "Win a match at combat level 10 or below with 10 or more kills.", "event": "match", "filter": {"won": true, "max_level": 10, "min_kills": 10}, "target": 1, "xp": 2000, "reward": "banner:Untouchable Rookie"},
     {"id": "tribrid",         "name": "Tribrid",         "cat": "shared", "desc": "Kill with melee, ranged and magic in a single life.", "event": "tribrid",       "target": 1,    "xp": 1000},
 
     {"id": "brawler",         "name": "Brawler",         "cat": "melee",  "desc": "500 melee kills.",                                    "event": "kill", "filter": {"style": "melee"}, "target": 500, "xp": 5000, "reward": "title:Brawler"},

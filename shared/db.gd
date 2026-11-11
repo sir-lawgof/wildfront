@@ -44,6 +44,7 @@ static var training: Dictionary = {}    ## data/training.json (U1, see server/tr
 static var patch_notes: Dictionary = {} ## data/patch_notes.json (U9)
 static var mutators: Dictionary = {}    ## data/mutators.json (U7, see shared/mutators.gd)
 static var ranked: Dictionary = {}      ## data/ranked.json (U4, see shared/ranked.gd)
+static var bots: Dictionary = {}        ## data/bots.json (bot skill model, see server/bot_brain.gd)
 
 
 static func ensure_loaded() -> void:
@@ -88,6 +89,7 @@ static func load_all() -> void:
 	patch_notes = load_json("res://data/patch_notes.json")
 	mutators = load_json("res://data/mutators.json")
 	ranked = load_json("res://data/ranked.json")
+	bots = load_json("res://data/bots.json")
 	Brackets._unl_cache = {}
 	_load_streaks()
 	_load_maps()
@@ -153,7 +155,7 @@ static func _build_tiered_weapons() -> void:
 			var base: Dictionary = wt.get("base", {})
 			var per: Dictionary = wt.get("per_tier", {})
 			for k in bonuses:
-				bonuses[k] = int(base.get(k, 0)) + int(per.get(k, 0)) * (t - 1)
+				bonuses[k] = int(round(float(base.get(k, 0)) + float(per.get(k, 0)) * (t - 1)))  # per_tier may be fractional
 			var it := {
 				"id": id, "name": nm, "slot": str(wt.get("slot", "weapon")), "style": str(wt["style"]),
 				"kind": str(wt.get("kind", "weapon")), "weapon_type": str(type_key), "tier": t,
@@ -173,7 +175,7 @@ static func _build_tiered_weapons() -> void:
 			var id := slug(mat) + "_" + str(ak)
 			var bonuses := empty_bonuses()
 			for k in bonuses:
-				bonuses[k] = int(a.get("base", {}).get(k, 0)) + int(a.get("per_tier", {}).get(k, 0)) * (t - 1)
+				bonuses[k] = int(round(float(a.get("base", {}).get(k, 0)) + float(a.get("per_tier", {}).get(k, 0)) * (t - 1)))
 			items[id] = {
 				"id": id, "name": mat + " " + str(a["name"]), "slot": "ammo", "style": "ranged", "kind": "ammo",
 				"ammo_type": str(a["ammo_type"]), "tier": t, "bonuses": bonuses, "color": str(tiers[t - 1]["color"]),
@@ -335,6 +337,7 @@ static func _load_maps() -> void:
 			var m: Dictionary = load_json("res://data/maps/" + f)
 			if m.has("id"):
 				maps[str(m["id"])] = m
+				errors.append_array(MapGrid.validate(m))
 
 
 ## Expands an unlock entry into concrete ids (sets become their pieces).
@@ -372,7 +375,7 @@ static func _validate_kit_ref(where: String, kit: Dictionary) -> void:
 
 static func _validate_bot_config(where: String, cfg: Dictionary) -> void:
 	for k in cfg:
-		if not BOT_CONFIG_KEYS.has(str(k)):
+		if not BOT_CONFIG_KEYS.has(str(k)) and not (bots.get("skill_curve", {}) as Dictionary).has(str(k)):
 			errors.append("%s: unknown bot config key %s" % [where, k])
 	if cfg.has("mode") and not BOT_MODES.has(str(cfg["mode"])):
 		errors.append("%s: unknown bot mode %s" % [where, cfg["mode"]])
@@ -427,8 +430,22 @@ static func _validate_training() -> void:
 		_validate_bot_config(w, e.get("bot", {}).get("config", {}))
 
 
+static func _validate_bots() -> void:
+	var curve: Dictionary = bots.get("skill_curve", {})
+	if curve.is_empty():
+		errors.append("bots.json: no skill_curve")
+	for k in curve:
+		var pts: Array = (curve[k] as Dictionary).get("points", [])
+		if pts.size() < 2:
+			errors.append("bots.json: skill_curve %s needs at least two [skill, value] points" % k)
+		for i in range(1, pts.size()):
+			if float(pts[i][0]) <= float(pts[i - 1][0]):
+				errors.append("bots.json: skill_curve %s points must be sorted by skill" % k)
+
+
 static func _validate() -> void:
 	Brackets.validate(errors)
+	_validate_bots()
 	_validate_training()
 	_validate_patch_notes()
 	Mutators.validate(errors)

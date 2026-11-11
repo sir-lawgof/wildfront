@@ -13,7 +13,9 @@
   ],
   "xp": {
     "per_damage": 4, "kill": 100, "assist": 30, "assist_min_damage": 10, "spec_kill_bonus": 50, "revenge_bonus": 50,
-    "capture": 150, "rune": 300, "round_win": 300, "match_win": 1000, "match_loss": 300, "guardian_kill": 100
+    "capture": 150, "rune": 300, "round_win": 300, "match_win": 1000, "match_loss": 300, "guardian_kill": 100,
+    "underdog_per_5_levels": 0.10, "underdog_cap": 1.0, "upset_gap": 10,
+    "_underdog_doc": "Skill Over Level 3.6 (rewards only, never combat): killing a higher combat level gives +underdog_per_5_levels kill XP per full 5 levels of difference, capped at underdog_cap. A gap of upset_gap or more shows both levels in the kill feed and death recap, and an Upset! banner for the killer."
   },
   "class_slots": [{"level": 4, "slots": 2}, {"level": 12, "slots": 3}, {"level": 20, "slots": 4}, {"level": 30, "slots": 5}]
 }

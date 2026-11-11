@@ -301,6 +301,14 @@ func summary(forfeit: bool = false, fid: int = -1, spectator: bool = false) -> D
 		out["xp"] = Progression.match_xp(me, won, me.rounds_won, primary_style)
 		out["events"] = me.challenge_events.duplicate()
 		out["stats"] = {"kills": me.kills, "deaths": me.deaths, "assists": me.assists, "damage": me.damage_dealt, "best_streak": me.best_streak}
+		# Skill Over Level challenges (David, Untouchable Rookie): my combat level and the biggest enemy level gap.
+		var gap := 0
+		for o in sim.fighters.values():
+			var of: Fighter = o
+			if of.npc_kind == "" and sim.rules.can_attack(me, of):
+				gap = maxi(gap, of.combat_level - me.combat_level)
+		out["cl"] = me.combat_level
+		out["level_gap"] = gap
 		out["fight_report"] = sim.clog.report(me.id, sim.live_ticks)
 	out["telemetry"] = Telemetry.record(sim, playlist, {"forfeit": forfeit})
 	if spectator:

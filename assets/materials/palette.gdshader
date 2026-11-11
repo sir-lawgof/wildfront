@@ -12,6 +12,7 @@ uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
 uniform sampler2D emission_mask : filter_nearest, repeat_disable;
 uniform float emission_energy = 2.2;
 uniform float specular_amount = 0.15;
+uniform float rim_amount = 0.35;      // soft rim light: lean characters stay readable against busy ground
 
 instance uniform vec4 team_color : source_color = vec4(0.6, 0.6, 0.6, 1.0);
 instance uniform vec4 recolor : source_color = vec4(1.0, 1.0, 1.0, 0.0);
@@ -32,5 +33,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = specular_amount;
+	RIM = rim_amount;
+	RIM_TINT = 0.35;
 	EMISSION = c * texture(emission_mask, UV).r * emission_energy;
 }

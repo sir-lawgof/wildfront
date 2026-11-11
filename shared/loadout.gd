@@ -58,7 +58,8 @@ static func best_ammo(ammo_type: String, unlocked: Dictionary) -> String:
 			# Plain ammo first; enchanted bolts are an explicit create-a-class choice.
 			if it.has("bolt_effect"):
 				continue
-			var s := int(it["bonuses"]["str_ranged"])
+			# Strength first, then tier (flat tiers can round two tiers to the same strength).
+			var s := int(it["bonuses"]["str_ranged"]) * 100 + int(it.get("tier", 0))
 			if s > best_str:
 				best_str = s
 				best = id

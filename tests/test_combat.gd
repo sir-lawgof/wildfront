@@ -52,5 +52,8 @@ func test_fighter_rolls_use_gear() -> void:
 	check(Combat.defence_roll(m, "melee") < Combat.defence_roll(w, "melee"), "robes weak to melee")
 	# Warrior in plate is easier to hit with magic than the mage.
 	check(Combat.defence_roll(w, "magic") < Combat.defence_roll(m, "magic"), "plate weak to magic")
-	eq(Combat.base_max_hit(w, "melee"), 14, "bronze scimitar max hit at 99 aggressive")
-	eq(Combat.fighter_max_hit(w, "melee"), int(floor(14 * float(DB.rule("damage_scale", 1.0)))), "damage_scale applied")
+	for s in Fighter.STATS:
+		w.levels[s] = 99  # unboosted (every life starts with combat potions)
+	var expect := Combat.max_hit(Combat.effective_level(99, 1.0, 3), int(DB.item("bronze_scimitar")["bonuses"]["str_melee"]))
+	eq(Combat.base_max_hit(w, "melee"), expect, "bronze scimitar max hit at 99 aggressive")
+	eq(Combat.fighter_max_hit(w, "melee"), int(floor(expect * float(DB.rule("damage_scale", 1.0)) + 1e-6)), "damage_scale applied")

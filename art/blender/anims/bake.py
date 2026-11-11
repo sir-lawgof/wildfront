@@ -1,19 +1,17 @@
-"""Turns pose-library clips into Blender actions on the shared armature (one action per clip)."""
-import math
-
+"""Turns solved clips (core.py: one pose per frame, IK and hand poses applied) into Blender actions on the shared
+armature, one action per clip, keyed on every frame with linear interpolation (the easing is already in the
+frames)."""
 import bpy
-from mathutils import Euler, Matrix, Quaternion, Vector
+from mathutils import Quaternion, Vector
 
+from .core import FPS
 from .poses import BONES_ANIMATED
 
-FPS = 30
-EASE = {
-    "linear": ("LINEAR", "AUTO"),
-    "in": ("SINE", "EASE_IN"),
-    "out": ("SINE", "EASE_OUT"),
-    "inout": ("SINE", "EASE_IN_OUT"),
-    "const": ("CONSTANT", "AUTO"),
-}
+
+def _local(bone, q):
+    """World-axis relative rotation (pose convention) -> pose-bone local quaternion."""
+    b = bone.matrix_local.to_3x3()
+    return (b.inverted() @ q.to_matrix() @ b).to_quaternion()
 
 
 def _fcurves(action):
@@ -28,13 +26,6 @@ def _fcurves(action):
         return out
 
 
-def _local_rot(bone, deg):
-    """World-axis rotation (pose convention, see poses.py) -> pose-bone local quaternion."""
-    rw = Euler([math.radians(a) for a in deg], "XYZ").to_matrix()
-    b = bone.matrix_local.to_3x3()
-    return (b.inverted() @ rw @ b).to_quaternion()
-
-
 def bake_clip(arm_ob, clip):
     action = bpy.data.actions.new(clip.export_name)
     action.use_fake_user = True
@@ -44,35 +35,29 @@ def bake_clip(arm_ob, clip):
     for pb in pbs:
         pb.rotation_mode = "QUATERNION"
     hips_rest = arm_ob.data.bones["hips"].matrix_local.to_3x3()
-    prev_q = {}
-    frame_ease = {}
-    for t, pose, ease in clip.keys:
-        frame = int(round(t * FPS))
-        frame_ease[frame] = ease
+    prev = {}
+    for i, pose in enumerate(clip.frames()):
         for name in BONES_ANIMATED:
             pb = pbs[name]
-            q = _local_rot(pb.bone, pose.get(name, (0.0, 0.0, 0.0)))
-            if name in prev_q and prev_q[name].dot(q) < 0.0:
+            q = _local(pb.bone, pose.get(name, Quaternion()))
+            if name in prev and prev[name].dot(q) < 0.0:
                 q.negate()  # stay in one hemisphere so interpolation takes the short way
-            prev_q[name] = q
+            prev[name] = q
             pb.rotation_quaternion = q
-            pb.keyframe_insert("rotation_quaternion", frame=frame, group=name)
-        loc = Vector(pose.get("loc", (0.0, 0.0, 0.0)))
-        pbs["hips"].location = hips_rest.inverted() @ loc
-        pbs["hips"].keyframe_insert("location", frame=frame, group="hips")
-    # Easing: Blender stores a segment's interpolation on its first key; ours describes arrival at a key.
-    frames = sorted(frame_ease)
+            pb.keyframe_insert("rotation_quaternion", frame=i, group=name)
+        pbs["hips"].location = hips_rest.inverted() @ Vector(pose.get("loc", (0.0, 0.0, 0.0)))
+        pbs["hips"].keyframe_insert("location", frame=i, group="hips")
+        if clip.hide_weapon:
+            # a thrown weapon leaves the hand at release and a fresh one is in hand again by the end
+            t = i / FPS
+            gone = clip.hide_weapon[0] < t < clip.hide_weapon[1]
+            pbs["socket_weapon"].scale = Vector((0.001, 0.001, 0.001)) if gone else Vector((1.0, 1.0, 1.0))
+            pbs["socket_weapon"].keyframe_insert("scale", frame=i, group="socket_weapon")
     for fc in _fcurves(action):
         for kp in fc.keyframe_points:
-            f = int(round(kp.co.x))
-            if f in frames:
-                i = frames.index(f)
-                nxt = frames[i + 1] if i + 1 < len(frames) else None
-                interp, easing = EASE[frame_ease[nxt]] if nxt is not None else EASE["linear"]
-                kp.interpolation = interp
-                kp.easing = easing
+            kp.interpolation = "CONSTANT" if fc.data_path.endswith("scale") else "LINEAR"
     action.use_frame_range = True
-    action.frame_range = (0, int(round(clip.length * FPS)))
+    action.frame_range = (0, clip.n_frames - 1)
     return action
 
 
@@ -83,3 +68,4 @@ def bake_all(arm_ob, clips):
     for pb in arm_ob.pose.bones:
         pb.rotation_quaternion = Quaternion()
         pb.location = Vector()
+        pb.scale = Vector((1.0, 1.0, 1.0))

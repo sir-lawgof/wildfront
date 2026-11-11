@@ -128,6 +128,21 @@ static func unlock_label(entry: String) -> String:
 
 # ---------------------------------------------------------------- match XP
 
+## Underdog XP (SKILL_OVER_LEVEL 3.6): the bonus fraction of kill XP for killing someone victim_cl - killer_cl
+## combat levels above you (+10% per 5 levels, capped at +100%, both in levels.json). 0 when not an underdog.
+static func underdog_bonus(killer_cl: int, victim_cl: int) -> float:
+	var x: Dictionary = DB.levels.get("xp", {})
+	var gap := victim_cl - killer_cl
+	if gap < 5:
+		return 0.0
+	return minf(float(x.get("underdog_cap", 1.0)), float(x.get("underdog_per_5_levels", 0.1)) * float(gap / 5))
+
+
+## True when the kill is an upset worth celebrating (the victim is upset_gap or more levels higher).
+static func is_upset(killer_cl: int, victim_cl: int) -> bool:
+	return victim_cl - killer_cl >= int(DB.levels.get("xp", {}).get("upset_gap", 10))
+
+
 ## Computes XP for one fighter at match end. Returns
 ## {"melee": int, "ranged": int, "magic": int, "lines": [{label, amount, style}]}.
 ## won: true/false; primary_style: style of the class's primary weapon.
@@ -151,6 +166,9 @@ static func match_xp(f: Fighter, won: bool, rounds_won: int, primary_style: Stri
 		var rk := int(f.revenge_kills.get(s, 0))
 		if rk > 0:
 			_add(out, s, rk * int(x.get("revenge_bonus", 50)), "Revenge kills (%s)" % s)
+		var ud := int(f.underdog_xp.get(s, 0))
+		if ud > 0:
+			_add(out, s, ud, "Underdog kills (%s)" % s)
 	# Split XP: by damage share this match, or to the class's primary style if no damage.
 	var split := 0
 	var split_lines: Array = []
@@ -207,3 +225,23 @@ static func leave_cooldown_s(leave_times: Array, now: int) -> int:
 		return 0
 	var mins := int(steps[mini(recent - 1, steps.size() - 1)])
 	return maxi(0, latest + mins * 60 - now)
+
+
+static var _unlock_at: Dictionary = {}
+
+
+## Where an id (item, prayer, spell, perk, "set:key" or "feature:x") unlocks: {track, level}, or {} if it's
+## available from the start or never listed. Used for "unlocks at Melee 12" on locked items.
+static func unlock_level(id: String) -> Dictionary:
+	if _unlock_at.is_empty():
+		for track in DB.unlocks:
+			for lv in DB.unlocks[track]:
+				for e in DB.unlocks[track][lv]:
+					var entry := str(e)
+					var ids: Array = [entry]
+					ids.append_array(DB.expand_unlock(entry))
+					for x in ids:
+						var prev: Dictionary = _unlock_at.get(str(x), {})
+						if prev.is_empty() or int(lv) < int(prev["level"]):
+							_unlock_at[str(x)] = {"track": str(track), "level": int(lv)}
+	return _unlock_at.get(id, {})

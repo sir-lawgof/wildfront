@@ -1,0 +1,27 @@
+{
+  "_doc": "Bot skill model (docs/SKILL_OVER_LEVEL.md section 4). A bot's skill (0-1) sets every behaviour below. Each curve is a list of [skill, value] points joined by straight lines (0.5 is an explicit point: an average player who still misreads styles, reacts late and sometimes forgets boost prayers, so skill 0.9 beats 0.5 clearly at equal level, as a strong player beats an average one); 'round' values are whole ticks or HP, chances are clamped to 0-1. Skill 0.7 is pinned to the bot every earlier balance pass was tuned with (U9 balance check, Proving Grounds), so those stay valid: below 0.7 a bot gets slower and clumsier (misreads styles, forgets boost prayers, splits switches, hesitates to eat), above 0.7 it adds expert habits the old bot never had (eating just out of max-hit range and combo eating only when one bite isn't enough, spec stacking and holding, freeze escapes, cover, focus fire). Training and exam bots (data/training.json 'config') can override any key by name.",
+  "skill_curve": {
+    "reaction_ticks":       {"points": [[0, 4], [0.5, 3], [0.7, 2], [1, 1]], "round": true, "what": "Wards: ticks before it notices an enemy's style switch"},
+    "prayer_accuracy":      {"points": [[0, 0.30], [0.5, 0.50], [0.7, 0.77], [1, 0.98]],      "what": "Wards: chance per tick to raise the right ward once it has noticed"},
+    "misread_chance":       {"points": [[0, 0.35], [0.5, 0.20], [0.7, 0.0], [1, 0.0]],        "what": "Wards: chance to misread an enemy's style (wrong ward for a few ticks until the hits show it)"},
+    "boost_prayers":        {"points": [[0, 0.2], [0.5, 0.6], [0.7, 1.0], [1, 1.0]],         "what": "Prayers: chance per life to use boost prayers at all (beginners forget them)"},
+    "punish_reaction":      {"points": [[0, 5], [0.7, 0], [1, 0]], "round": true, "what": "Off-prayer punishes: ticks before it notices the target's new ward and switches off it"},
+    "switch_cooldown":      {"points": [[0, 6], [0.7, 3], [1, 3]], "round": true, "what": "Gear switches: minimum ticks between two switches"},
+    "counter_chance":       {"points": [[0, 0.0], [0.7, 0.35], [1, 0.5]],        "what": "Gear switches: chance to pick the combat-triangle counter to the target's armour"},
+    "smart_switch":         {"points": [[0, 0.0], [0.5, 0.3], [0.7, 0.6], [1, 0.6]],  "what": "Gear switches: chance to pick the style that really does the most damage (ward and armour included) instead of just 'not the one they pray against'"},
+    "split_switch_chance":  {"points": [[0, 0.7], [0.5, 0.4], [0.7, 0.0], [1, 0.0]],         "what": "Gear switches: chance a switch takes two ticks (weapon first, armour next tick) instead of one"},
+    "eat_hp":               {"points": [[0, 32], [0.7, 40], [1, 45]], "round": true, "what": "Eating: HP it eats below (before danger-based eating)"},
+    "smart_eat":            {"points": [[0, 0.0], [0.7, 0.0], [1, 0.5]],         "what": "Eating: weight of eating by danger (the threat's max hit) instead of a fixed HP, and of skipping food that would be wasted"},
+    "eat_hesitation":       {"points": [[0, 0.5], [0.5, 0.3], [0.7, 0.0], [1, 0.0]],         "what": "Eating: chance per tick to put off eating when it should eat"},
+    "combo_chance":         {"points": [[0, 0.0], [0.7, 0.0], [1, 1.0]],         "what": "Eating: chance to combo eat (main food, combo food and a brew in one tick) when the next hit could kill"},
+    "spec_hp":              {"points": [[0, 40], [0.7, 55], [1, 60]], "round": true, "what": "Specials: target HP at or below which it specs"},
+    "spec_chance":          {"points": [[0, 0.30], [0.7, 0.65], [1, 0.80]],      "what": "Specials: chance per tick to spec once the target is low enough"},
+    "spec_frozen_chance":   {"points": [[0, 0.0], [0.7, 0.0], [1, 0.4]],         "what": "Specials: chance to stack a spec on a frozen target in reach, whatever its HP"},
+    "spec_hold_warded":     {"points": [[0, 0.0], [0.7, 0.0], [1, 1.0]],         "what": "Specials: chance to hold the spec while the target wards against it"},
+    "freeze_chance":        {"points": [[0, 0.40], [0.7, 0.75], [1, 0.90]],      "what": "Freezes: chance to freeze a melee attacker who gets close"},
+    "frozen_switch_chance": {"points": [[0, 0.0], [0.7, 0.0], [1, 1.0]],         "what": "Freeze escapes: frozen out of melee reach, chance per tick to switch to a ranged or magic weapon"},
+    "los_retreat_chance":   {"points": [[0, 0.0], [0.7, 0.0], [1, 0.6]],         "what": "Positioning: within the ranged or magic threat's max hit while eating, chance to step behind cover (2 tiles at most) for 2 ticks"},
+    "outnumber_caution":    {"points": [[0, 0.0], [0.7, 0.0], [1, 1.0]],         "what": "Positioning: chance to fall back to allies instead of chasing a target into a 2v1"},
+    "focus_fire":           {"points": [[0, 0.0], [0.7, 0.0], [1, 1.0]],         "what": "Target choice: weight on low-HP targets and targets teammates are already hitting"}
+  }
+}

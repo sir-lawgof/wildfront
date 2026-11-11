@@ -340,3 +340,50 @@ Done when: every sound in section 11 plays at the right moment, at even volumes.
 - jsfxr: https://github.com/chr15m/jsfxr
 - KayKit Adventurers (CC0, optional fallback): https://kaylousberg.itch.io/kaykit-adventurers
 - Quaternius Universal Animation Library (CC0, optional fallback): https://quaternius.com/packs/universalanimationlibrary.html
+
+## 15. Visual upgrade (docs/VISUAL_UPGRADE_AND_MAPS.md) — what changed in this pipeline
+
+- **Lean rig** (`art/blender/lib/rig.py`): about 7 heads tall, longer legs, narrower shoulders, same height
+  (~1.84 tiles) and **the same bone and socket names**, so every clip, `anim_sets.json` and the attachment rules
+  work unchanged. The old chunky rest pose is kept as `rig.LEGACY`.
+- **Smooth base body** (`characters/base_body.py`): one continuous surface (Blender's Skin modifier over a stick
+  figure of the rig, one subdivision level), cut into `body__<bone>` regions that share seam vertices and normals.
+  `CharacterModel.merge()` blends weights across each joint (`JOINTS`), so knees, elbows, hips and shoulders bend
+  smoothly; gear still hides the regions it covers. Three hair variants (`hair1..3__head`), picked per player.
+- **Gear refit:** generators still model parts around the legacy rest pose; `Gear.finish()` remaps every part
+  onto the lean rig (`rig.remap`: limbs follow their bone's new length with a slimmer cross-section, the head
+  scales down, torso pieces follow a height map so skirts and tabards keep their length). Weapons and shields
+  (socket parts) are unchanged. Cloth and leather families are smooth-shaded; plate stays faceted.
+- **Budgets** (`tools/import/asset_rules.gd`): body up to 9,000 triangles, armour piece 2,500, weapon 1,500, full
+  character 15,000 (the new body is ~2,400).
+- **Character material:** a soft rim light (`palette.gdshader`) keeps lean figures readable on busy ground.
+- **Build one category:** `python tools/build_assets.py --category env` (or `characters,gear`).
+
+## 16. Proportions and weapon handling (docs/PROPORTIONS_AND_WEAPON_ANIMATION.md) — what changed
+
+- **Body spec** `data/art/body_proportions.json` (fractions of H = 1.84): `lib/rig.py` builds the skeleton from it and
+  `tools/check_proportions.py` (Blender, on the exported glb) fails the build outside tolerance; report in
+  `docs/animation/proportions_report.md`; chart with landmark lines: `build_assets.py shots base_body --chart`.
+- **Rig additions** (old names unchanged): `clavicle_L/R` between chest and upper arm; per hand `thumb_01..03`,
+  `index_01..03`, `fingers_01..03` (middle, ring and little as one chain); `toes_L/R`; `socket_shield` on the left
+  forearm; `lash_01..06` under `socket_weapon` (whip). Sockets sit at the grip point in the palm.
+- **Body:** Skin modifier stick figure, two subdivision levels, planar-decimated with material delimits (one material
+  per colour and bone region, so colour borders and region seams stay clean); flat node radii are calibrated against
+  the Skin modifier's chain frames. The client blends skin weights by position (`CharacterModel._joint_weights`,
+  only joints of the region's own chain), so region seams never crack.
+- **Gear fit** (`gear/fit.py`): after `rig.remap`, every body part is fitted band by band to the body surface (rays
+  from the bone axis, a material gap); gloves get a sleeve per finger bone, boots split at the ball of the foot.
+- **Weapons:** real size, 3.1-3.8 cm grips, modelled in a canonical grip frame (origin = grip centre, handle along Y,
+  point -Y, true edge -Z); `anims/grips.py` holds each item's socket, mount (the angle the handle crosses the
+  palm), second grip, tip and edge, applied by `Gear.finish`.
+- **Clips** are body intentions (`anims/core.py`): hand targets in weapon space (or relative to the shoulder:
+  `SH`, `REACH`), feet targets, finger poses (`anims/hands.py`, grips wrapped round the handle radius). Arms are
+  solved by IK at keys (roll and elbow swivel chosen for the most neutral wrist) and interpolated joint by joint;
+  strikes, feet, the second hand and the bow string are solved every frame. Content: `anims/library.py` (stances,
+  gait, overlays, general) and `anims/attacks.py`. `tools/check_animations.py` checks grip contact, weapon vs body,
+  edge / point alignment, joint limits, feet, balance and timing; report in `docs/animation/report.md`; it fails the
+  build on errors. Key-frame sheets with the tip path: `build_assets.py shots base_body --strips all` ->
+  `art/previews/anim/`.
+- **Client layering** (`CharacterModel`): attacks play full-body standing still (with their step) and on the upper
+  body while moving; off-hand items get a left-arm overlay clip (`anim_sets.json` `offhand`); a blocked hit raises a
+  shield on the left arm; casts pick the gesture by spell family.

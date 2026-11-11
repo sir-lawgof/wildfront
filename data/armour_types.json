@@ -1,5 +1,5 @@
 {
-  "_doc": "Armour classes (GDD 2 combat triangle, GDD 7 tiers). 'base'/'per_tier' are WHOLE-SET totals, split across pieces by 'fraction'. Plate: strong vs melee+ranged, weak vs magic. Hide: strong vs magic. Robe: weak vs melee.",
+  "_doc": "Armour classes (GDD 2 combat triangle, GDD 7 tiers). 'base'/'per_tier' are WHOLE-SET totals, split across pieces by 'fraction'. Plate: strong vs melee+ranged, weak vs magic. Hide: strong vs magic. Robe: weak vs melee. Skill Over Level S2: flattened around tier 4 to +0.25 per tier (whole set), so a higher tier is a small step, not a wall.",
   "classes": {
     "plate": {
       "style": "melee", "family": "metal", "label": "armour",
@@ -10,8 +10,8 @@
         {"slot": "shield", "id": "kiteshield", "name": "kiteshield", "fraction": 0.18},
         {"slot": "feet",   "id": "boots",      "name": "boots",      "fraction": 0.07}
       ],
-      "base": {"def_melee": 40, "def_ranged": 36, "def_magic": 0, "att_magic": -30, "att_ranged": -10},
-      "per_tier": {"def_melee": 9, "def_ranged": 8, "def_magic": 0}
+      "base": {"def_melee": 66.25, "def_ranged": 59.25, "def_magic": -10, "att_magic": -30, "att_ranged": -10},
+      "per_tier": {"def_melee": 0.25, "def_ranged": 0.25, "def_magic": 0, "att_magic": 0, "att_ranged": 0}
     },
     "hide": {
       "style": "ranged", "family": "hide", "label": "armour",
@@ -22,8 +22,8 @@
         {"slot": "hands", "id": "vambraces",  "name": "vambraces",  "fraction": 0.15},
         {"slot": "feet",  "id": "boots",      "name": "boots",      "fraction": 0.10}
       ],
-      "base": {"def_melee": 18, "def_ranged": 30, "def_magic": 30, "att_magic": -12, "att_ranged": 8},
-      "per_tier": {"def_melee": 5, "def_ranged": 7, "def_magic": 7, "att_ranged": 2}
+      "base": {"def_melee": 39.25, "def_ranged": 58.25, "def_magic": 50.25, "att_magic": -12, "att_ranged": 14},
+      "per_tier": {"def_melee": 0.25, "def_ranged": 0.25, "def_magic": 0.25, "att_ranged": 0, "att_magic": 0}
     },
     "robe": {
       "style": "magic", "family": "robe", "label": "robes",
@@ -34,8 +34,8 @@
         {"slot": "hands", "id": "gloves",      "name": "gloves",      "fraction": 0.15},
         {"slot": "feet",  "id": "boots",       "name": "boots",       "fraction": 0.10}
       ],
-      "base": {"def_melee": 2, "def_ranged": 4, "def_magic": 26, "att_magic": 20, "prayer": 2},
-      "per_tier": {"def_melee": 1, "def_ranged": 2, "def_magic": 7, "att_magic": 5}
+      "base": {"def_melee": 5, "def_ranged": 10, "def_magic": 46.25, "att_magic": 35, "prayer": 2},
+      "per_tier": {"def_melee": 0, "def_ranged": 0, "def_magic": 0.25, "att_magic": 0, "prayer": 0}
     }
   },
   "sidegrades": [

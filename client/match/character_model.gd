@@ -17,10 +17,12 @@ const PALETTE_PNG := "res://assets/palette/palette.png"
 const SLOT_PREFIX := {"head": "helm", "body": "armour_body", "legs": "armour_legs", "feet": "boots",
 	"hands": "gloves", "weapon": "weapon", "shield": "offhand", "cape": "cape"}
 const HIDES := {
-	"armour_body": ["chest", "spine", "upperarm_L", "upperarm_R", "forearm_L", "forearm_R"],
+	"armour_body": ["chest", "spine", "clavicle_L", "clavicle_R", "upperarm_L", "upperarm_R", "forearm_L", "forearm_R"],
 	"armour_legs": ["hips", "thigh_L", "thigh_R", "shin_L", "shin_R"],
-	"boots": ["foot_L", "foot_R"],
-	"gloves": ["hand_L", "hand_R"],
+	"boots": ["foot_L", "foot_R", "toes_L", "toes_R"],
+	"gloves": ["hand_L", "hand_R", "thumb_01_L", "thumb_02_L", "thumb_03_L", "index_01_L", "index_02_L", "index_03_L",
+		"fingers_01_L", "fingers_02_L", "fingers_03_L", "thumb_01_R", "thumb_02_R", "thumb_03_R", "index_01_R",
+		"index_02_R", "index_03_R", "fingers_01_R", "fingers_02_R", "fingers_03_R"],
 }
 const XFADE := 0.15
 
@@ -48,9 +50,36 @@ var _recolor: Color = Color(1, 1, 1, 0)
 var _loco_state: String = "idle"
 var _loco: AnimationNodeStateMachine
 var _action: AnimationNodeAnimation
+var _action_up: AnimationNodeAnimation        ## upper-body one-shot (attacks while moving)
+var _overlay: AnimationNodeAnimation          ## off-hand overlay clip (shield / defender / tome on the left arm)
+var _action_left: AnimationNodeAnimation      ## left-arm one-shot (a shield block over whatever else plays)
+var _offhand: Dictionary = {}                 ## anim_sets.offhand entry of the equipped off-hand item, or {}
+var _overlay_amount: float = 0.0
+var _overlay_off_until: float = 0.0           ## the left arm belongs to an action until then
+var _overlay_cast_until: float = 0.0          ## a tome is held open until then
+var _clock: float = 0.0
+## Bones an upper-body one-shot drives, and the left-arm bones an off-hand overlay drives
+## (PROPORTIONS_AND_WEAPON_ANIMATION.md P4: attacks play over locomotion; P3: off-hand items on the left arm).
+const LOWER_BONES := ["root", "hips", "thigh_L", "shin_L", "foot_L", "toes_L", "thigh_R", "shin_R", "foot_R", "toes_R"]
+const LEFT_ARM_PREFIX := ["clavicle_L", "upperarm_L", "forearm_L", "hand_L", "thumb_", "index_", "fingers_"]
 var _flash: float = 0.0
 var _hidden: Dictionary = {}       ## body bones covered by gear
-var _merged: MeshInstance3D        ## all visible parts merged into one rigidly skinned mesh (one draw call)
+var _merged: MeshInstance3D        ## all visible parts merged into one skinned mesh (one draw call)
+var hair_variant: int = 0          ## which hairN__head mesh this character shows (seeded per player)
+## Smooth joints (VISUAL_UPGRADE_AND_MAPS.md V1): body regions blend their weights across each joint, so the
+## lean body bends like one skinned surface. child bone -> [blend half-length, radius of full influence].
+const JOINTS := {"spine": [0.06, 0.2], "chest": [0.06, 0.22], "neck": [0.035, 0.09], "head": [0.02, 0.07],
+	"clavicle_L": [0.05, 0.10], "clavicle_R": [0.05, 0.10],
+	"upperarm_L": [0.09, 0.10], "upperarm_R": [0.09, 0.10], "forearm_L": [0.05, 0.065], "forearm_R": [0.05, 0.065],
+	"hand_L": [0.025, 0.05], "hand_R": [0.025, 0.05], "thigh_L": [0.07, 0.12], "thigh_R": [0.07, 0.12],
+	"shin_L": [0.06, 0.08], "shin_R": [0.06, 0.08], "foot_L": [0.035, 0.06], "foot_R": [0.035, 0.06],
+	"toes_L": [0.02, 0.06], "toes_R": [0.02, 0.06],
+	"thumb_01_L": [0.014, 0.03], "thumb_01_R": [0.014, 0.03], "index_01_L": [0.01, 0.025],
+	"index_01_R": [0.01, 0.025], "fingers_01_L": [0.01, 0.035], "fingers_01_R": [0.01, 0.035],
+	"thumb_02_L": [0.008, 0.016], "thumb_02_R": [0.008, 0.016], "thumb_03_L": [0.006, 0.015],
+	"thumb_03_R": [0.006, 0.015], "index_02_L": [0.007, 0.014], "index_02_R": [0.007, 0.014],
+	"index_03_L": [0.006, 0.013], "index_03_R": [0.006, 0.013], "fingers_02_L": [0.007, 0.03],
+	"fingers_02_R": [0.007, 0.03], "fingers_03_L": [0.006, 0.028], "fingers_03_R": [0.006, 0.028]}
 static var _part_arrays: Dictionary = {}
 
 
@@ -169,6 +198,39 @@ func _build_tree() -> void:
 	shot.fadein_time = 0.06
 	shot.fadeout_time = 0.14
 	root.add_node("oneshot", shot, Vector2(400, 0))
+	_action_up = AnimationNodeAnimation.new()
+	_action_up.animation = "eat"
+	root.add_node("action_up", _action_up, Vector2(400, 200))
+	var shot_up := AnimationNodeOneShot.new()
+	shot_up.fadein_time = 0.06
+	shot_up.fadeout_time = 0.14
+	shot_up.filter_enabled = true
+	root.add_node("oneshot_up", shot_up, Vector2(600, 0))
+	_overlay = AnimationNodeAnimation.new()
+	_overlay.animation = "shield_guard"
+	root.add_node("overlay_anim", _overlay, Vector2(600, 200))
+	var over := AnimationNodeBlend2.new()
+	over.filter_enabled = true
+	root.add_node("overlay", over, Vector2(800, 0))
+	_set_filters(shot_up, func(b: String) -> bool: return not (b in LOWER_BONES))
+	_set_filters(over, func(b: String) -> bool:
+		for p in LEFT_ARM_PREFIX:
+			if b.begins_with(p) and (b.ends_with("_L") or not (p in ["thumb_", "index_", "fingers_"])):
+				return true
+		return false)
+	_action_left = AnimationNodeAnimation.new()
+	_action_left.animation = "block"
+	root.add_node("action_left", _action_left, Vector2(800, 200))
+	var shot_left := AnimationNodeOneShot.new()
+	shot_left.fadein_time = 0.05
+	shot_left.fadeout_time = 0.12
+	shot_left.filter_enabled = true
+	root.add_node("oneshot_left", shot_left, Vector2(1000, 0))
+	_set_filters(shot_left, func(b: String) -> bool:
+		for p in LEFT_ARM_PREFIX:
+			if b.begins_with(p) and (b.ends_with("_L") or not (p in ["thumb_", "index_", "fingers_"])):
+				return true
+		return false)
 	var death := AnimationNodeAnimation.new()
 	death.animation = "death"
 	root.add_node("death", death, Vector2(400, 200))
@@ -180,7 +242,13 @@ func _build_tree() -> void:
 	root.connect_node("loco_speed", 0, "loco")
 	root.connect_node("oneshot", 0, "loco_speed")
 	root.connect_node("oneshot", 1, "action")
-	root.connect_node("life", 0, "oneshot")
+	root.connect_node("oneshot_up", 0, "oneshot")
+	root.connect_node("oneshot_up", 1, "action_up")
+	root.connect_node("overlay", 0, "oneshot_up")
+	root.connect_node("overlay", 1, "overlay_anim")
+	root.connect_node("oneshot_left", 0, "overlay")
+	root.connect_node("oneshot_left", 1, "action_left")
+	root.connect_node("life", 0, "oneshot_left")
 	root.connect_node("life", 1, "death")
 	root.connect_node("output", 0, "life")
 	tree.tree_root = root
@@ -189,7 +257,23 @@ func _build_tree() -> void:
 	tree.root_node = tree.get_path_to(body)  # clip tracks are relative to the imported scene root
 	tree.active = true
 	tree.set("parameters/loco_speed/scale", 1.0)
+	tree.set("parameters/overlay/blend_amount", 0.0)
 	tree.set("parameters/life/transition_request", "alive")
+
+
+## Enable a node's filter for every skeleton track whose bone passes `want`.
+func _set_filters(node: AnimationNode, want: Callable) -> void:
+	if _anim_lib == null:
+		return
+	var names := _anim_lib.get_animation_list()
+	if names.is_empty():
+		return
+	var a := _anim_lib.get_animation(names[0])
+	for i in a.get_track_count():
+		var path := a.track_get_path(i)
+		var bone := str(path.get_concatenated_subnames())
+		if bone != "" and bool(want.call(bone)):
+			node.set_filter_path(path, true)
 
 
 # ---------------------------------------------------------------- gear
@@ -205,6 +289,9 @@ func apply_equipment(eq: Dictionary, kit_color: String = "") -> void:
 	if kit_color != "":
 		_recolor.a = 0.85
 	set_weapon(DB.item(str(eq.get("weapon", ""))) if str(eq.get("weapon", "")) != "" else {})
+	var off_gen := str(visual(str(eq.get("shield", ""))).get("gen", "")) if str(eq.get("shield", "")) != "" else ""
+	_offhand = (anim_sets().get("offhand", {}) as Dictionary).get(off_gen, {})
+	_update_overlay()
 	merge()
 
 
@@ -248,6 +335,8 @@ func equip(slot: String, item_id: String) -> void:
 			hides.append_array(HIDES[prefix])
 	if bool(vis.get("full_helm", false)):
 		hides.append("head")
+	if slot == "head":
+		hides.append("hair")  # helms, coifs and hoods cover the hair
 	inst.free()
 	_equipped[slot] = {"id": item_id, "nodes": nodes, "hides": hides}
 	_refresh_hidden()
@@ -301,6 +390,8 @@ func merge() -> void:
 			var nm := str(mi.name)
 			if nm.begins_with("body__") and _hidden.has(nm.trim_prefix("body__")):
 				continue
+			if nm.begins_with("hair") and (_hidden.has("hair") or _hidden.has("head") or nm != "hair%d__head" % (hair_variant + 1)):
+				continue
 			var a := _arrays_of(mi.mesh)
 			var n: int = (a[0] as PackedVector3Array).size()
 			if n == 0:
@@ -318,10 +409,24 @@ func merge() -> void:
 			colors.resize(start + n)
 			bones.resize((start + n) * 4)
 			weights.resize((start + n) * 4)
+			var smooth := nm.begins_with("body__")
+			var jw: Array = _joint_weights(mi.mesh, bi, xf * (a[0] as PackedVector3Array)) if smooth else []
 			for i in n:
 				colors[start + i] = c
 				bones[(start + i) * 4] = b
 				weights[(start + i) * 4] = 1.0
+				if smooth:
+					var jb: PackedInt32Array = jw[0]
+					var jv: PackedFloat32Array = jw[1]
+					for slot in 3:
+						var sb := jb[i * 3 + slot]
+						if sb < 0:
+							continue
+						if not binds.has(sb):
+							binds[sb] = skin.get_bind_count()
+							skin.add_bind(sb, skeleton.get_bone_global_rest(sb).affine_inverse())
+						bones[(start + i) * 4 + slot] = int(binds[sb])
+						weights[(start + i) * 4 + slot] = jv[i * 3 + slot]
 	if verts.is_empty():
 		return
 	var arr := []
@@ -349,6 +454,83 @@ func merge() -> void:
 		for child in (_attach[bone] as Node).get_children():
 			if child is MeshInstance3D:
 				(child as MeshInstance3D).visible = false
+
+
+## Skin weights of a body region's vertices (skeleton space): a function of POSITION only, so the shared seam
+## vertices of two neighbouring regions get identical weights whichever regions meet there (with clavicles, the
+## chest meets the upper arm, neither the other's parent): no cracks. Inside a joint's zone (JOINTS) a vertex blends
+## between that joint's bone and its parent along the child's axis, fading radially back to its own region's bone.
+## Up to 3 influences per vertex: [skeleton bone indices (-1 = none), weights], cached per mesh (all characters share
+## the body).
+static var _weight_cache: Dictionary = {}
+
+
+func _joint_weights(mesh: Mesh, region_bone: int, pts: PackedVector3Array) -> Array:
+	var key := "%d:%d" % [mesh.get_instance_id(), region_bone]
+	if _weight_cache.has(key):
+		return _weight_cache[key]
+	var joints: Array = []
+	for c in JOINTS:
+		var ci := skeleton.find_bone(str(c))
+		if ci == -1 or skeleton.get_bone_parent(ci) == -1:
+			continue
+		var rest := skeleton.get_bone_global_rest(ci)
+		var jl: Array = JOINTS[c]
+		joints.append([ci, skeleton.get_bone_parent(ci), rest.origin, rest.basis.y.normalized(), float(jl[0]), float(jl[1])])
+	var jb := PackedInt32Array()
+	var jv := PackedFloat32Array()
+	jb.resize(pts.size() * 3)
+	jv.resize(pts.size() * 3)
+	for i in pts.size():
+		var p := pts[i]
+		var best_r := 0.0
+		var best: Array = []
+		for jt in joints:
+			if not (_related(region_bone, int(jt[0])) or _related(region_bone, int(jt[1]))):
+				continue          # only joints of this region's own limb chain (a hand by the thigh is not the hip)
+			var d: Vector3 = p - (jt[2] as Vector3)
+			var half: float = jt[4]
+			var rad: float = jt[5]
+			if d.length_squared() > (rad * 1.8 + half * 1.5) * (rad * 1.8 + half * 1.5):
+				continue
+			var axis: Vector3 = jt[3]
+			var t := d.dot(axis)
+			if absf(t) > half * 1.5:
+				continue
+			var radial := 1.0 - smoothstep(rad, rad * 1.8, (d - axis * t).length())
+			if radial > best_r:
+				best_r = radial
+				best = [jt[0], jt[1], smoothstep(-half, half, t), radial]
+		var ws := {}
+		if best.is_empty():
+			ws[region_bone] = 1.0
+		else:
+			var rr: float = minf(float(best[3]), 0.98)
+			ws[int(best[0])] = float(ws.get(int(best[0]), 0.0)) + float(best[2]) * rr
+			ws[int(best[1])] = float(ws.get(int(best[1]), 0.0)) + (1.0 - float(best[2])) * rr
+			ws[region_bone] = float(ws.get(region_bone, 0.0)) + (1.0 - rr)
+		var k := 0
+		for bb in ws:
+			jb[i * 3 + k] = int(bb)
+			jv[i * 3 + k] = float(ws[bb])
+			k += 1
+		while k < 3:
+			jb[i * 3 + k] = -1
+			jv[i * 3 + k] = 0.0
+			k += 1
+	_weight_cache[key] = [jb, jv]
+	return _weight_cache[key]
+
+
+## Same bone, or one or two steps apart along the parent chain.
+func _related(a: int, b: int) -> bool:
+	if a == b:
+		return true
+	var pa := skeleton.get_bone_parent(a)
+	var pb := skeleton.get_bone_parent(b)
+	if pa == b or pb == a:
+		return true
+	return (pa != -1 and skeleton.get_bone_parent(pa) == b) or (pb != -1 and skeleton.get_bone_parent(pb) == a)
 
 
 static func _arrays_of(mesh: Mesh) -> Array:
@@ -422,7 +604,7 @@ func set_weapon(item: Dictionary) -> void:
 	for k in ["idle", "walk", "run"]:
 		var clip := str(weapon_set.get(k, k))
 		if anim != null and not anim.has_animation(clip):
-			clip = k
+			clip = "%s_unarmed" % k
 		(_loco.get_node(k) as AnimationNodeAnimation).animation = clip
 
 
@@ -446,15 +628,50 @@ func set_locomotion(speed: float, frozen: bool = false) -> void:
 		var pb: AnimationNodeStateMachinePlayback = tree.get("parameters/loco/playback")
 		if pb != null:
 			pb.travel(st)
+		_update_overlay()
 
 
 ## Play a one-shot clip (attack, eat, block...). Returns the clip's impact time in seconds (0 if none).
-func play_action(clip: String, speed: float = 1.0) -> float:
+## Standing still, the whole body plays it (attacks that step get their step); moving, it plays on the upper body
+## over the walk or run. A clip that uses the left arm takes it from the off-hand overlay for its duration.
+func play_action(clip: String, speed: float = 1.0, casting: bool = false) -> float:
 	if anim == null or not anim.has_animation(clip) or dead:
 		return 0.0
-	_action.animation = clip
-	tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	var info: Dictionary = (anim_sets().get("clips", {}) as Dictionary).get(clip, {})
+	var length := float(info.get("length", anim.get_animation(clip).length))
+	if _loco_state == "idle":
+		_action.animation = clip
+		tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	else:
+		_action_up.animation = clip
+		tree.set("parameters/oneshot_up/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	if "left_arm" in (info.get("uses", []) as Array):
+		_overlay_off_until = _clock + length
+	if casting and _offhand.has("cast"):
+		_overlay_cast_until = _clock + length
+	_update_overlay()
 	return clip_impact(clip) / maxf(0.01, speed)
+
+
+## A blocked hit: raise the shield toward it (only with a shield equipped), on the left arm only, so the weapon arm
+## and legs keep doing what they were doing.
+func play_block() -> void:
+	if dead or not _offhand.has("block") or anim == null or not anim.has_animation(str(_offhand["block"])):
+		return
+	_action_left.animation = str(_offhand["block"])
+	tree.set("parameters/oneshot_left/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func _update_overlay() -> void:
+	if _overlay == null:
+		return
+	if _offhand.is_empty() or not bool(weapon_set.get("offhand_free", true)):
+		return
+	var clip := str(_offhand.get("idle" if _loco_state == "idle" else "move", ""))
+	if _clock < _overlay_cast_until and _offhand.has("cast"):
+		clip = str(_offhand["cast"])
+	if clip != "" and anim != null and anim.has_animation(clip):
+		_overlay.animation = clip
 
 
 static func clip_impact(clip: String) -> float:
@@ -463,12 +680,23 @@ static func clip_impact(clip: String) -> float:
 
 
 ## Attack clip + impact for the current weapon (spec = special attack variant; cast = "projectile"/"area").
-func attack_clip(spec: bool = false, cast: String = "") -> Dictionary:
+## cast: "projectile" / "area"; family: the spell family (ember, frost, leech, storm, binding), which picks the
+## projectile gesture for the weapon's stance.
+func attack_clip(spec: bool = false, cast: String = "", family: String = "") -> Dictionary:
 	if cast != "":
-		return (anim_sets().get("casts", {}) as Dictionary).get(cast, {"clip": "cast_projectile", "impact": 0.42})
+		var own: Dictionary = weapon_set.get("casts", {})
+		if own.has(cast):
+			var c: Dictionary = own[cast]
+			if c.has("clip"):
+				return c
+			if c.has(family):
+				return c[family]
+			if c.has("ember"):
+				return c["ember"]
+		return (anim_sets().get("casts", {}) as Dictionary).get(cast, {"clip": "cast_ember_staff", "impact": 0.4})
 	if spec and weapon_set.has("spec"):
 		return weapon_set["spec"]
-	return weapon_set.get("attack", {"clip": "attack_stab", "impact": 0.36})
+	return weapon_set.get("attack", {"clip": "attack_punch", "impact": 0.2667})
 
 
 func set_dead(v: bool) -> void:
@@ -492,6 +720,16 @@ func flash(amount: float = 0.6) -> void:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
+	var want := 0.0
+	if not _offhand.is_empty() and bool(weapon_set.get("offhand_free", true)) and _clock >= _overlay_off_until and not dead:
+		want = 1.0
+	if absf(want - _overlay_amount) > 0.001:
+		_overlay_amount = move_toward(_overlay_amount, want, delta * 6.0)
+		tree.set("parameters/overlay/blend_amount", _overlay_amount)
+	if _overlay_cast_until > 0.0 and _clock >= _overlay_cast_until:
+		_overlay_cast_until = 0.0
+		_update_overlay()
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 4.0)
 		_set_param_all("flash", _flash)

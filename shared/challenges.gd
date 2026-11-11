@@ -63,6 +63,12 @@ static func _matches(ev: Dictionary, filter: Dictionary) -> bool:
 			"min_kills":
 				if int(ev.get("kills", 0)) < int(v):
 					return false
+			"min_gap":  # Skill Over Level: opponent's combat level minus yours (kills: the victim; match: the highest enemy)
+				if int(ev.get("level_gap", 0)) < int(v):
+					return false
+			"max_level":
+				if int(ev.get("cl", 99)) > int(v):
+					return false
 			_:
 				if ev.get(k) != v:
 					return false
@@ -93,7 +99,8 @@ static func derive(events: Array, match_info: Dictionary) -> Array:
 	for t in maul_ticks:
 		if int(maul_ticks[t]) >= 2:
 			out.append({"type": "double_maul"})
-	out.append({"type": "match", "won": bool(match_info.get("won", false)), "deaths": int(match_info.get("deaths", 0)), "kills": int(match_info.get("kills", 0))})
+	out.append({"type": "match", "won": bool(match_info.get("won", false)), "deaths": int(match_info.get("deaths", 0)), "kills": int(match_info.get("kills", 0)),
+		"mode": str(match_info.get("mode", "")), "cl": int(match_info.get("cl", 99)), "level_gap": int(match_info.get("level_gap", 0))})
 	return out
 
 

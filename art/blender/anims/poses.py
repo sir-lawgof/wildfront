@@ -16,8 +16,10 @@ is relative to its upper arm). Blender axes: X = character's left, -Y = forward,
 Mirror a pose left/right with mirror(): it swaps _L/_R bones and flips y and z.
 """
 
-BONES_ANIMATED = ["root", "hips", "spine", "chest", "neck", "head", "upperarm_L", "forearm_L", "hand_L",
-                  "upperarm_R", "forearm_R", "hand_R", "thigh_L", "shin_L", "foot_L", "thigh_R", "shin_R", "foot_R"]
+from lib import rig
+
+# Every bone a clip keys: the whole rig except sockets (clavicles, fingers, toes and the whip's lash included).
+BONES_ANIMATED = [b for b in rig.BONES if not rig.is_socket(b)]
 
 
 def P(**kw):

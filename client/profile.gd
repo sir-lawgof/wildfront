@@ -31,6 +31,10 @@ func _defaults() -> void:
 			"tick_sound": false, "switch_hotkeys": true, "minimap_size": 200, "colorblind": false,
 			"tick_visual": false, "telemetry": true,
 			"short_countdown": false, "volume": 0.7, "bot_skill": 0.55, "show_tile_grid": true, "placeholder_map_art": false,
+			# UI overhaul: display, accessibility, HUD and controls.
+			"ui_scale": 1.0, "text_scale": 1.0, "clean_font": true, "game_cursor": true, "hud_opacity": 1.0,
+			"names_teammates": true, "xp_drops": true, "reduce_motion": false, "tips_off": false, "ui_sounds": true,
+			"keybinds": {}, "quick_prayers": [],
 		},
 		"stats": {"matches": 0, "wins": 0, "kills": 0, "deaths": 0, "assists": 0, "damage": 0},
 		"challenges": {},
@@ -48,6 +52,11 @@ func _defaults() -> void:
 			for k2 in d[k]:
 				if not (data[k] as Dictionary).has(k2):
 					data[k][k2] = d[k][k2]
+	# 0.7.0: clean, anti-aliased text is the default (the pixel font read as hand-drawn); switch existing
+	# profiles over once. The pixel font stays available in Options -> Accessibility.
+	if not bool(data.get("clean_font_default_applied", false)):
+		data["settings"]["clean_font"] = true
+		data["clean_font_default_applied"] = true
 	# U4: a random, non-personal id (for the win-trading guard) and this season's ranked state.
 	if not data.has("player_id"):
 		data["player_id"] = "%08x%08x" % [randi(), randi()]

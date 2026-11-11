@@ -33,6 +33,11 @@ static func magic_max_hit(base: int, dmg_pct: float) -> int:
 	return int(floor(base * (1.0 + dmg_pct / 100.0) + 1e-6))
 
 
+## Gear magic damage % after the Skill Over Level cap (rules.json magic_damage_cap_pct).
+static func capped_magic_pct(pct: float) -> float:
+	return minf(pct, float(DB.rule("magic_damage_cap_pct", 1000.0)))
+
+
 ## Ticks between the attack and the hit landing (GDD 2: melee 0, ranged 1-3, magic 1-4).
 static func hit_delay(style: String, distance: int) -> int:
 	match style:
@@ -118,7 +123,7 @@ static func base_max_hit(f: Fighter, style: String, spell_id: String = "") -> in
 		"magic":
 			var sp: Dictionary = DB.spells.get(spell_id, {})
 			var base := int(sp.get("max_hit", 0))
-			var pct := float(f.bonuses["dmg_magic"])
+			var pct := capped_magic_pct(float(f.bonuses["dmg_magic"]))
 			var mods: Dictionary = f.loadout.get("spell_mods", {})
 			if str(sp.get("family", "")) == "ember" and mods.has("ember_bonus"):
 				pct += float(mods["ember_bonus"])
